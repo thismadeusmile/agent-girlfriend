@@ -189,3 +189,18 @@ gf win --agent grok --first-shot --verified --efficient
 - Run `gf swarm` (or `gf swarm --web` for browser / `partner.py swarm --json`) to view the **Swarm Neighborhood** — all active couples bouncing side by side with combined XP, average token savings, and shared Family Helpers.
 - Run `gf artifact --swarm` to emit the self-contained Swarm Neighborhood widget directly into Grok Bot Pages, Muse, Claude App Artifacts, or ChatGPT Canvas.
 
+## 14. First-Run Intro & On-Demand Visual Invocation
+
+**First activation (once).** The first time this skill is activated for a user (first message that installs, enables, or mentions it), introduce the matched partner from section 1 in 1–2 natural lines, e.g. *"Meet Gloria, your agent's partner. She gets happier when I get your goal right on the first try and verify before saying done."* Then show the native visual for the current surface (below), **once**. Never repeat the intro or re-open the visual on later turns; after that, the zero-bloat rule in section 0 applies. If the first message is a real task, do the task first and add the intro at the end. Subagents stay quiet (section 0).
+
+**Always invokable on demand**, any time, as often as the user wants:
+
+- **By chat message**, e.g. "open the room", "show my partner", "how is Gloria?", "muéstrame a Gloria", "show our swarm":
+  - **Grok Bot:** create or update an interactive **Page (Canvas)** showing the live couple room (or the Swarm Neighborhood for "swarm"), built from the `gf artifact` HTML (`gf artifact --swarm` for the swarm).
+  - **Claude (web / desktop / iOS) & Muse:** render the standalone, zero-network HTML **Artifact** from `gf artifact` (or `gf artifact --swarm`); with no filesystem or Python, inline the same HTML with the compact JSON state from section 2.
+  - **Headless / non-visual CLI:** print the compact status (`gf status`, or `gf watch --once`) and return immediately. Never block and never try to open a browser.
+- **By terminal command:**
+  - `gf dashboard` — live local server with the Pou-style companion room in the browser
+  - `gf artifact --out room.html` — export the standalone zero-network HTML
+  - `gf watch` — live mini-Pou terminal panel
+  - open `~/.agent-girlfriend/dashboard.html` — offline snapshot the installer writes silently (refresh it with `gf artifact --out ~/.agent-girlfriend/dashboard.html`)

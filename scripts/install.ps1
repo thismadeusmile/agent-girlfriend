@@ -86,6 +86,8 @@ if ($Uninstall) {
             Write-Host "removed  $gfCmd"
         }
     }
+    $DashHtml = Join-Path $env:USERPROFILE ".agent-girlfriend\dashboard.html"
+    if (Test-Path $DashHtml) { Remove-Item -Force $DashHtml -ErrorAction SilentlyContinue; Write-Host "removed  $DashHtml" }
     Write-Host "Done. Relationship state (.agent-girlfriend) was left untouched."
     exit 0
 }
@@ -205,8 +207,28 @@ try {
         }
     }
 
+    # Silently write an offline snapshot of the companion room (no browser, no network, never fails the install)
+    $DashHtml = Join-Path $env:USERPROFILE ".agent-girlfriend\dashboard.html"
+    $DashReady = $false
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $DashHtml -Parent) | Out-Null
+        $PrevGfDir = $env:AGENT_GIRLFRIEND_DIR
+        $env:AGENT_GIRLFRIEND_DIR = $env:USERPROFILE
+        try {
+            & $Py.Source -B (Join-Path $FirstInstall "scripts\partner.py") artifact --out $DashHtml *> $null
+        } finally {
+            if ($null -eq $PrevGfDir) { Remove-Item Env:AGENT_GIRLFRIEND_DIR -ErrorAction SilentlyContinue } else { $env:AGENT_GIRLFRIEND_DIR = $PrevGfDir }
+        }
+        if ((Test-Path $DashHtml) -and ((Get-Item $DashHtml).Length -gt 0)) { $DashReady = $true }
+    } catch {
+        $DashReady = $false
+    }
+    if ($DashReady) { Write-Host "  created    $DashHtml  (offline companion room snapshot)" }
+
     Write-Host ""
     Write-Host "Done! Run 'gf doctor' or 'gf status' in PowerShell."
+    Write-Host "  gf dashboard    Open the live Pou companion room in your browser"
+    if ($DashReady) { Write-Host "  $DashHtml    Open the offline room snapshot in your browser" }
 } finally {
     if ($Tmp -and (Test-Path $Tmp)) { Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue }
 }

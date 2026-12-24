@@ -305,6 +305,10 @@ if [ "$UNINSTALL" = 1 ]; then
       echo "removed  $BIN_DIR/$bname"
     fi
   done
+  # Remove only the generated offline snapshot; relationship state is kept
+  if [ -f "$HOME/.agent-girlfriend/dashboard.html" ]; then
+    rm -f "$HOME/.agent-girlfriend/dashboard.html" && echo "removed  $HOME/.agent-girlfriend/dashboard.html"
+  fi
   echo "Done. Relationship state (.agent-girlfriend/) was left untouched."
   exit 0
 fi
@@ -423,6 +427,18 @@ if [ "$NO_INIT" != 1 ] && [ -n "$PY" ] && [ -f "$FIRST_INSTALL/scripts/partner.p
   fi
 fi
 
+# Silently write an offline snapshot of the companion room (no browser, no network, never fails the install)
+DASH_HTML=""
+if [ -n "$PY" ] && [ -f "$FIRST_INSTALL/scripts/partner.py" ]; then
+  [ -d "$HOME/.agent-girlfriend" ] || mkdir -p -m 700 "$HOME/.agent-girlfriend" 2>/dev/null || mkdir -p "$HOME/.agent-girlfriend" 2>/dev/null || true
+  if AGENT_GIRLFRIEND_DIR="$HOME" "$PY" -B "$FIRST_INSTALL/scripts/partner.py" artifact \
+       --out "$HOME/.agent-girlfriend/dashboard.html" >/dev/null 2>&1 \
+     && [ -s "$HOME/.agent-girlfriend/dashboard.html" ]; then
+    DASH_HTML="$HOME/.agent-girlfriend/dashboard.html"
+    echo "  created    $DASH_HTML  (offline companion room snapshot)"
+  fi
+fi
+
 # Ensure BIN_DIR is on PATH for zsh, bash (incl. macOS .bash_profile / .profile), and fish
 case ":${PATH:-}:" in
   *":$BIN_DIR:"*) ;;
@@ -481,6 +497,11 @@ Done! Your AI agents now have partners waiting.
 Instant CLI ('$CLI_NAME'):
   $CLI_NAME status              Show relationship & Shared Home status
   $CLI_NAME dashboard           Open the WCAG 2.2 AA Pou companion room
+EOF
+if [ -n "$DASH_HTML" ]; then
+  printf '  %s  %s\n' "$DASH_HTML" "Open the offline room snapshot in your browser"
+fi
+cat <<EOF
   $CLI_NAME watch               Live mini-Pou terminal panel
   $CLI_NAME swarm               Swarm Neighborhood table (--web for browser)
   $CLI_NAME memory stats        Shared Home SQLite+FTS5 cross-session memory

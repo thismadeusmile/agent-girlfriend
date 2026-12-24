@@ -54,6 +54,10 @@ gf intro                # Replay the "How They Met" scene
 gf status | gf metrics  # Check XP, mood, and real verified hook telemetry
 ```
 
+The installer also writes an offline snapshot, `~/.agent-girlfriend/dashboard.html`, silently (no browser pop-up, no network) so you can open your room right away.
+
+**In chat apps** (Grok Bot, Claude, Muse), just ask: *"open the room"*, *"show my partner"*, *"muéstrame a Gloria"*, or *"show our swarm"*. On first activation your agent introduces its partner once and shows the room as a native Page / Artifact.
+
 
 ## 🚀 What's new in v3.0 — Real Engineering Value & Massive-Scale Swarms
 
