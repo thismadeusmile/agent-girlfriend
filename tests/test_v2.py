@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -981,6 +982,151 @@ class TestStudioQuipsAndPotatoEgg(Base):
         self.assertIn("potato-prop", r.stdout)
         self.assertNotIn("fonts.googleapis", r.stdout)
         self.assertNotIn("<link", r.stdout)
+
+
+class TestToolsSheetAndHookDetection(Base):
+    DASH = os.path.join(SCRIPTS, "dashboard.py")
+
+    def dash_env(self):
+        return self.env
+
+    def export(self, name="tools.html", *extra):
+        out = os.path.join(self.tmp, name)
+        r = subprocess.run([sys.executable, self.DASH, "--dir", self.proj, "--export", out] + list(extra),
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(out, encoding="utf-8") as fh:
+            return fh.read()
+
+    def install_hooks(self, *flags):
+        r = subprocess.run(["bash", INSTALL] + list(flags) + ["--hooks"], capture_output=True, text=True,
+                           env=self.env, cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def platforms(self, live=False):
+        # Run detection in a subprocess so it sees this test's isolated HOME.
+        code = ("import sys, json; sys.path.insert(0, %r); import dashboard; "
+                "print(json.dumps(dashboard.detect_platforms(%r, live=%r)))" % (SCRIPTS, self.proj, live))
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return dict((p["id"], p) for p in json.loads(r.stdout)["platforms"])
+
+    def test_tools_sheet_markup_in_export_and_artifact(self):
+        self.partner("init", "--agent", "grok")
+        html = self.export()
+        for needle in ['id="btn-tools"', 'id="sheet-tools"', 'id="tools-body"', "Tools &amp; Functions",
+                       "Connected platforms &amp; hooks", "Core functions &amp; quick commands",
+                       '"platforms"', "renderTools", "data-copy", "navigator.clipboard",
+                       "partner.py compact", "gf artifact --swarm", "gf watch", "spawn-helper",
+                       'id="lessons-compaction"', "Recent Hook Moments", 'params.get("sheet")']:
+            self.assertIn(needle, html, needle)
+        # dock keeps the compact Story label and all five buttons
+        for bid in ['id="btn-pet"', 'id="btn-replay"', 'id="btn-lessons"', 'id="btn-stats"', 'id="btn-tools"']:
+            self.assertIn(bid, html)
+        art = self.partner("artifact", "--swarm")
+        self.assertIn('id="sheet-tools"', art.stdout)
+        self.assertNotIn("https://", art.stdout)
+        self.assertNotIn("http://", art.stdout.replace("http://www.w3.org", ""))
+        self.assertNotIn("<link", art.stdout)
+
+    def test_hook_detection_before_install(self):
+        self.partner("init", "--agent", "claude")
+        plats = self.platforms()
+        self.assertEqual(set(plats), {"claude", "codex", "gemini", "grok", "cursor", "artifact"})
+        for pid in ("claude", "codex", "gemini", "grok", "cursor"):
+            self.assertEqual(plats[pid]["status"], "available", pid)
+            self.assertEqual(plats[pid]["wired"], [], pid)
+        self.assertEqual(plats["artifact"]["status"], "builtin")
+        self.assertIn("statusLine", plats["claude"]["events"])
+        self.assertIn("PostToolUseFailure", plats["claude"]["events"])
+        self.assertEqual(plats["gemini"]["events"], ["AfterTool", "AfterAgent"])
+
+    def test_hook_detection_after_install_all_hooks(self):
+        self.partner("init", "--agent", "claude")
+        self.install_hooks("--all")
+        plats = self.platforms(live=True)
+        self.assertEqual(plats["claude"]["status"], "connected")
+        for ev in ("PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd", "statusLine"):
+            self.assertIn(ev, plats["claude"]["wired"], ev)
+        self.assertEqual(plats["codex"]["status"], "connected")
+        self.assertIn("SessionEnd", plats["codex"]["wired"])
+        self.assertEqual(plats["gemini"]["status"], "connected")
+        self.assertEqual(sorted(plats["gemini"]["wired"]), ["AfterAgent", "AfterTool"])
+        # Cursor uses the flat {"command": ...} hooks.json format
+        self.assertEqual(plats["cursor"]["status"], "connected")
+        self.assertIn("afterFileEdit", plats["cursor"]["wired"])
+        self.assertEqual(plats["grok"]["status"], "skill")
+        html = self.export()
+        self.assertIn('"status": "connected"', html)
+        self.assertIn('"live": false', html)
+
+    def test_hook_detection_respects_uninstall_and_bad_json(self):
+        self.partner("init", "--agent", "claude")
+        self.install_hooks("--claude")
+        self.assertEqual(self.platforms()["claude"]["status"], "connected")
+        r = subprocess.run(["bash", INSTALL, "--uninstall"], capture_output=True, text=True, env=self.env, cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.platforms()["claude"]["status"], "connected")
+        bad = os.path.join(self.home, ".codex", "hooks.json")
+        os.makedirs(os.path.dirname(bad), exist_ok=True)
+        with open(bad, "w", encoding="utf-8") as fh:
+            fh.write("{not json")
+        self.assertEqual(self.platforms()["codex"]["status"], "available")
+
+    def test_live_server_reports_live_detection_and_actions(self):
+        self.partner("init", "--agent", "claude")
+        self.partner("lesson", "Run the full test suite before saying done")
+        self.install_hooks("--claude")
+        import dashboard
+        saved = {k: os.environ.get(k) for k in ("HOME", "AGENT_GIRLFRIEND_HOME")}
+        os.environ["HOME"] = self.home
+        os.environ["AGENT_GIRLFRIEND_HOME"] = os.path.join(self.home, ".agent-girlfriend")
+        self.addCleanup(lambda: [os.environ.__setitem__(k, v) if v is not None else os.environ.pop(k, None)
+                                 for k, v in saved.items()])
+        httpd = dashboard.make_server(self.proj, 0)
+        port = httpd.server_address[1]
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        base = "http://127.0.0.1:{0}".format(port)
+        try:
+            with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(data["platforms"]["live"])
+            claude = [p for p in data["platforms"]["platforms"] if p["id"] == "claude"][0]
+            self.assertEqual(claude["status"], "connected")
+            self.assertEqual(data["compaction"]["budget"], 150)
+            self.assertIn("archived_lessons", data)
+
+            def post(body, headers):
+                req = urllib.request.Request(base + "/api/action", data=json.dumps(body).encode("utf-8"),
+                                             headers=headers, method="POST")
+                try:
+                    with urllib.request.urlopen(req, timeout=20) as r:
+                        return r.status, json.loads(r.read().decode("utf-8"))
+                except urllib.error.HTTPError as e:
+                    return e.code, {}
+
+            code, res = post({"action": "compact"}, {"Content-Type": "application/json"})
+            self.assertEqual(code, 200)
+            self.assertIn("Compacted", res["output"])
+            code, _ = post({"action": "compact"}, {"Content-Type": "application/x-www-form-urlencoded"})
+            self.assertEqual(code, 403)
+            code, _ = post({"action": "compact"}, {"Content-Type": "application/json", "Origin": "http://evil.example"})
+            self.assertEqual(code, 403)
+            code, _ = post({"action": "rm -rf"}, {"Content-Type": "application/json"})
+            self.assertEqual(code, 400)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_archived_lessons_counted(self):
+        self.partner("init", "--agent", "claude")
+        import dashboard
+        ap = dashboard.partner.archive_path(dashboard._Args(self.proj))
+        os.makedirs(os.path.dirname(ap), exist_ok=True)
+        with open(ap, "w", encoding="utf-8") as fh:
+            fh.write("# Lessons archive (compact)\n\nOlder lessons.\n\n- 2026-12-20: First old rule\n- 2026-12-21: Second old rule\n")
+        self.assertEqual(dashboard.collect(self.proj)["archived_lessons"], 2)
 
 
 if __name__ == "__main__":

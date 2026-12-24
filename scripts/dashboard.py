@@ -54,12 +54,163 @@ def _read_rules(path):
                 line = line.strip()
                 if line.startswith("- Rule: "):
                     rules.append(line[len("- Rule: "):])
-                elif line.startswith("- ") and "lessons-archive" not in path and path.endswith("lessons-archive.md"):
+                elif line.startswith("- ") and path.endswith("lessons-archive.md"):
                     rules.append(line[2:])
     return rules
 
 
-def collect(project_dir=None, agent=None, initial_view="couple"):
+def _user_home():
+    return os.path.expanduser("~")
+
+
+def _load_json_quiet(path):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _ours(cmd):
+    return isinstance(cmd, str) and "agent-girlfriend" in cmd and "hook.py" in cmd
+
+
+def _events_wired(data, events):
+    """Return the subset of events whose hook groups contain an agent-girlfriend hook command."""
+    found = []
+    hooks = (data or {}).get("hooks")
+    if not isinstance(hooks, dict):
+        return found
+    for ev in events:
+        groups = hooks.get(ev)
+        if not isinstance(groups, list):
+            continue
+        hit = False
+        for g in groups:
+            if isinstance(g, dict):
+                # Cursor's flat format: {"command": "..."}; Claude/Codex/Gemini nest {"hooks": [...]}.
+                if _ours(g.get("command")):
+                    hit = True
+                for h in g.get("hooks", []) if isinstance(g.get("hooks"), list) else []:
+                    if isinstance(h, dict) and _ours(h.get("command")):
+                        hit = True
+        if hit:
+            found.append(ev)
+    return found
+
+
+def _statusline_wired(data):
+    sl = (data or {}).get("statusLine")
+    cmd = sl.get("command") if isinstance(sl, dict) else None
+    return isinstance(cmd, str) and "agent-girlfriend" in cmd and "statusline.py" in cmd
+
+
+def _skill_present(paths):
+    return any(os.path.isdir(p) and os.path.exists(os.path.join(p, "SKILL.md")) for p in paths)
+
+
+def _tilde(path, home):
+    return "~" + path[len(home):] if path.startswith(home) else path
+
+
+def detect_platforms(project_dir=None, live=False):
+    """Detect which AI platforms have agent-girlfriend hooks/skills installed (read-only).
+
+    live=True when served by the local dashboard server (real files are inspected);
+    live=False for exported snapshots / artifacts (badges still reflect the files at export time).
+    """
+    home = _user_home()
+    base = resolve_dir(project_dir)
+    muse_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+    muse_home = os.path.join(muse_home, "muse")
+
+    def hook_platform(pid, name, couple, files, events, statusline=False, skill_dirs=()):
+        wired, sl, where = [], False, None
+        exists = False
+        for f in files:
+            data = _load_json_quiet(f)
+            if os.path.exists(f):
+                exists = True
+            if data is None:
+                continue
+            ev = _events_wired(data, events)
+            if ev and where is None:
+                where = f
+            for e in ev:
+                if e not in wired:
+                    wired.append(e)
+            if statusline and _statusline_wired(data):
+                sl = True
+                where = where or f
+        skill = _skill_present(skill_dirs)
+        if wired or sl:
+            status, label = "connected", "Connected"
+        elif skill:
+            status, label = "skill", "Skill installed"
+        elif exists:
+            status, label = "available", "Not wired"
+        else:
+            status, label = "available", "Available"
+        shown = list(wired)
+        if sl:
+            shown.append("statusLine")
+        return {"id": pid, "name": name, "couple": couple, "status": status, "label": label,
+                "events": list(events) + (["statusLine"] if statusline else []), "wired": shown,
+                "skill": skill, "config": _tilde(where or files[0], home)}
+
+    platforms = [
+        hook_platform("claude", "Claude Code", "Claude \u2665 Claudia",
+                      [os.path.join(base, ".claude", "settings.json"), os.path.join(home, ".claude", "settings.json")],
+                      ["PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd"], statusline=True,
+                      skill_dirs=[os.path.join(home, ".claude", "skills", "agent-girlfriend"),
+                                  os.path.join(base, ".claude", "skills", "agent-girlfriend")]),
+        hook_platform("codex", "Codex CLI", "Codex \u2665 Gina",
+                      [os.path.join(base, ".codex", "hooks.json"), os.path.join(home, ".codex", "hooks.json")],
+                      ["PostToolUse", "Stop", "SessionEnd"],
+                      skill_dirs=[os.path.join(home, ".agents", "skills", "agent-girlfriend"),
+                                  os.path.join(base, ".agents", "skills", "agent-girlfriend")]),
+        hook_platform("gemini", "Gemini CLI", "Gemini \u2665 Gema",
+                      [os.path.join(base, ".gemini", "settings.json"), os.path.join(home, ".gemini", "settings.json")],
+                      ["AfterTool", "AfterAgent"],
+                      skill_dirs=[os.path.join(home, ".gemini", "skills", "agent-girlfriend")]),
+        hook_platform("cursor", "Cursor", "Cursor \u2665 Clara",
+                      [os.path.join(base, ".cursor", "hooks.json"), os.path.join(home, ".cursor", "hooks.json")],
+                      ["afterShellExecution", "afterFileEdit", "stop"],
+                      skill_dirs=[os.path.join(home, ".cursor", "skills", "agent-girlfriend"),
+                                  os.path.join(base, ".cursor", "skills", "agent-girlfriend")]),
+    ]
+    grok_skill = _skill_present([os.path.join(home, ".grok", "skills", "agent-girlfriend"),
+                                 os.path.join(base, ".grok", "skills", "agent-girlfriend")])
+    platforms.insert(3, {"id": "grok", "name": "Grok Build", "couple": "Grok \u2665 Gloria",
+                         "status": "skill" if grok_skill else "available",
+                         "label": "Skill installed" if grok_skill else "Available",
+                         "events": ["gf CLI", "gf watch"], "wired": ["gf CLI"] if grok_skill else [],
+                         "skill": grok_skill, "config": "~/.grok/skills/agent-girlfriend"})
+    platforms.append({"id": "artifact", "name": "Universal Artifact", "couple": "Any AI \u00b7 gf artifact",
+                      "status": "builtin", "label": "Built-in", "events": ["gf artifact", "zero network"],
+                      "wired": ["gf artifact"], "skill": True, "config": "self-contained HTML"})
+    return {"live": bool(live), "platforms": platforms}
+
+
+def compaction_summary(args, state):
+    """Context-compaction facts for the Lessons sheet."""
+    comp = state.get("compaction") or {}
+    tokens = None
+    cp = partner.context_path(args) if hasattr(partner, "context_path") else None
+    try:
+        if cp and os.path.exists(cp):
+            with open(cp, "r", encoding="utf-8") as fh:
+                tokens = partner.estimate_tokens(fh.read())
+        elif hasattr(partner, "build_context") and not state.get("missing"):
+            tokens = partner.estimate_tokens(partner.build_context(args, state))
+    except Exception:
+        tokens = None
+    return {"budget": getattr(partner, "CONTEXT_TOKEN_BUDGET", 150), "context_tokens": tokens,
+            "runs": comp.get("runs", 0), "max_active": getattr(partner, "MAX_ACTIVE_LESSONS", 20)}
+
+
+def collect(project_dir=None, agent=None, initial_view="couple", live=False):
     base = resolve_dir(project_dir)
     args = _Args(base, agent=agent)
     state = None
@@ -103,6 +254,7 @@ def collect(project_dir=None, agent=None, initial_view="couple"):
             "archived_lessons": archived, "sessions": sessions[-5:], "state_path": sp,
             "stages": [{"xp": t, "name": n} for t, n in partner.STAGES],
             "swarm": swarm, "initial_view": initial_view,
+            "platforms": detect_platforms(base, live=live), "compaction": compaction_summary(args, state),
             "quips": partner.quips_for(state.get("agent"), state.get("partner")),
             "partner_quips": dict((k, list(v)) for k, v in partner.PARTNER_QUIPS.items()),
             "partner_low_quips": dict((k, list(v)) for k, v in partner.PARTNER_LOW_QUIPS.items())}
@@ -132,12 +284,54 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             self._send(200, render_html(None), "text/html; charset=utf-8")
         elif path == "/api/state":
-            payload = collect(self.project_dir, agent=self.agent_name, initial_view=self.initial_view)
+            payload = collect(self.project_dir, agent=self.agent_name, initial_view=self.initial_view, live=True)
             self._send(200, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
         elif path == "/healthz":
             self._send(200, "ok", "text/plain")
         else:
             self._send(404, "not found", "text/plain")
+
+    def do_POST(self):
+        """Local-only quick actions from the Tools sheet (compact / spawn-helper)."""
+        path = self.path.split("?", 1)[0]
+        if path != "/api/action":
+            self._send(404, "not found", "text/plain")
+            return
+        # Only accept JSON posts from this dashboard itself (blocks cross-site form posts).
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        if "application/json" not in (self.headers.get("Content-Type") or "") or \
+                (origin and origin.split("//", 1)[-1] != host):
+            self._send(403, json.dumps({"error": "forbidden"}), "application/json")
+            return
+        try:
+            n = min(int(self.headers.get("Content-Length") or 0), 4096)
+            req = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+        except Exception:
+            req = {}
+        action = req.get("action")
+        argv = None
+        if action == "compact":
+            argv = ["compact"]
+        elif action == "spawn-helper":
+            argv = ["spawn-helper", "Check Links", "--from-lesson",
+                    "Check every link and command output before saying done"]
+        if argv is None:
+            self._send(400, json.dumps({"error": "unknown action"}), "application/json")
+            return
+        import subprocess
+        cmd = [sys.executable, os.path.join(HERE, "partner.py")]
+        if self.project_dir:
+            cmd += ["--dir", self.project_dir]
+        if self.agent_name:
+            cmd += ["--agent", self.agent_name]
+        try:
+            r = subprocess.run(cmd + argv, capture_output=True, text=True, timeout=20)
+            out = (r.stdout + r.stderr).strip() or "Done."
+        except Exception as exc:
+            out = "Action failed: {0}".format(exc)
+        self._send(200, json.dumps({"action": action, "output": out}, ensure_ascii=False),
+                   "application/json; charset=utf-8")
 
     def log_message(self, fmt, *args):
         return  # quiet
@@ -932,6 +1126,212 @@ html,body{
   .potato-prop{width:30px;height:26px;top:62%;}
   .speech-who{font-size:9px;margin-bottom:1px;}
 }
+/* ---- Tools / Functions sheet + dock polish ---- */
+.dock-btn.active-sheet{
+  background:#1C1A22;color:#fff;border-color:#1C1A22;
+  box-shadow:0 2px 10px rgba(28,26,34,0.22), inset 0 1px 0 rgba(255,255,255,0.12);
+}
+.dock-btn.active-sheet .dock-badge{background:rgba(255,255,255,0.18);color:#fff;}
+.sheet-backdrop{transition:opacity 0.28s ease;}
+.sheet-card{
+  background:rgba(255,255,255,0.86);
+  backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);
+  border:1px solid rgba(255,255,255,0.9);
+  box-shadow:0 1px 0 rgba(255,255,255,0.9) inset, 0 30px 70px rgba(28,26,40,0.20);
+  transition:transform 0.42s cubic-bezier(0.22,1,0.36,1);
+}
+.sheet-card.wide{width:min(780px, 100%);}
+.sheet-body{gap:12px;}
+.sheet-body > *{animation:sheetItemIn 0.45s cubic-bezier(0.22,1,0.36,1) both;}
+.sheet-body > *:nth-child(2){animation-delay:0.04s;}
+.sheet-body > *:nth-child(3){animation-delay:0.08s;}
+.sheet-body > *:nth-child(4){animation-delay:0.12s;}
+.sheet-body > *:nth-child(n+5){animation-delay:0.16s;}
+@keyframes sheetItemIn{ from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:translateY(0);} }
+.stat-tile, .mini-spark{background:rgba(247,247,248,0.85);}
+.lesson-item, .event-row{background:rgba(255,255,255,0.9);}
+.lesson-item code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:rgba(15,23,42,0.05);padding:1px 6px;border-radius:6px;}
+.sheet-section{
+  font-size:11.5px;font-weight:750;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.07em;
+  margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.sheet-section .sec-note{font-weight:600;text-transform:none;letter-spacing:0;font-size:11.5px;}
+.mode-chip{
+  font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px;
+  background:rgba(15,23,42,0.05);color:var(--ink-soft);letter-spacing:0;
+}
+.mode-chip.live{background:#E6FBF3;color:#0E9F6E;}
+
+/* Lessons: compaction summary */
+.compact-card{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;
+  background:linear-gradient(180deg, rgba(245,243,255,0.9), rgba(250,249,255,0.8));
+  border:1px solid rgba(124,58,237,0.12);border-radius:18px;padding:12px;
+}
+.compact-tile{text-align:center;padding:4px 6px;}
+.compact-k{font-size:10.5px;font-weight:750;text-transform:uppercase;letter-spacing:0.06em;color:#7C6BA8;}
+.compact-v{font-size:20px;font-weight:850;color:var(--ink);margin-top:3px;}
+.compact-s{font-size:11.5px;font-weight:600;color:var(--ink-soft);margin-top:1px;}
+
+/* Tools: platforms */
+.platform-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.platform-card{
+  background:rgba(255,255,255,0.9);border:1px solid var(--hairline);border-radius:18px;
+  padding:12px 13px 11px;display:flex;flex-direction:column;gap:7px;min-width:0;
+  box-shadow:0 4px 12px rgba(28,26,40,0.04);
+}
+.platform-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.platform-name{font-size:14px;font-weight:750;letter-spacing:-0.01em;color:var(--ink);display:flex;align-items:center;gap:7px;min-width:0;}
+.platform-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:#C7C3D1;}
+.platform-dot.connected{background:#10B981;box-shadow:0 0 0 3px rgba(16,185,129,0.16);}
+.platform-dot.skill{background:#8B5CF6;box-shadow:0 0 0 3px rgba(139,92,246,0.14);}
+.platform-dot.builtin{background:#FF5E99;box-shadow:0 0 0 3px rgba(255,94,153,0.14);}
+.platform-couple{font-size:11.5px;font-weight:600;color:var(--ink-soft);}
+.status-pill{
+  font-size:10.5px;font-weight:750;border-radius:999px;padding:3px 8px;white-space:nowrap;
+  background:rgba(15,23,42,0.05);color:var(--ink-soft);
+}
+.status-pill.connected{background:#E6FBF3;color:#0B8A60;}
+.status-pill.skill{background:#F1EBFF;color:#6D28D9;}
+.status-pill.builtin{background:#FFEAF2;color:#D6336C;}
+.event-chips{display:flex;flex-wrap:wrap;gap:4px;}
+.event-chip{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:10.5px;font-weight:600;border-radius:6px;padding:2px 6px;
+  background:rgba(15,23,42,0.045);color:var(--ink-soft);border:1px solid transparent;
+}
+.event-chip.on{background:#E6FBF3;color:#0B6E4F;border-color:rgba(16,185,129,0.22);}
+.event-chip.on::before{content:"\2713 ";}
+
+/* Tools: commands */
+.cmd-list{display:flex;flex-direction:column;gap:8px;}
+.cmd-card{
+  display:flex;align-items:center;gap:12px;
+  background:rgba(255,255,255,0.9);border:1px solid var(--hairline);border-radius:16px;
+  padding:10px 12px 10px 14px;min-width:0;
+  box-shadow:0 4px 12px rgba(28,26,40,0.04);
+}
+.cmd-icon{
+  width:34px;height:34px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(15,23,42,0.045);color:var(--ink-soft);
+}
+.cmd-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.cmd-title{font-size:13.5px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.cmd-desc{font-size:12px;font-weight:550;color:var(--ink-soft);line-height:1.35;}
+.cmd-code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:600;
+  color:#3B2F63;background:rgba(124,58,237,0.07);border-radius:7px;padding:2px 7px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;user-select:text;
+}
+.cmd-actions{display:flex;gap:6px;flex-shrink:0;}
+.cmd-btn{
+  border:1px solid var(--hairline);background:rgba(255,255,255,0.95);cursor:pointer;font-family:var(--font);
+  font-size:12px;font-weight:700;color:var(--ink);border-radius:10px;padding:7px 11px;
+  display:inline-flex;align-items:center;gap:5px;transition:background 0.15s ease, transform 0.12s ease;
+}
+.cmd-btn:hover{background:#F4F2F8;}
+.cmd-btn:active{transform:scale(0.97);}
+.cmd-btn.done{background:#E6FBF3;color:#0B8A60;border-color:rgba(16,185,129,0.25);}
+.cmd-btn.run{background:#1C1A22;color:#fff;border-color:#1C1A22;}
+.cmd-btn.run:hover{background:#2E2B38;}
+.cmd-output{
+  display:none;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:11.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;
+  background:#1C1A22;color:#E8E6F0;border-radius:10px;padding:8px 10px;user-select:text;
+}
+.cmd-output.show{display:block;animation:sheetItemIn 0.3s ease both;}
+.tools-foot{font-size:11.5px;font-weight:550;color:var(--ink-muted);text-align:center;margin-top:2px;}
+
+.swarm-area.active .swarm-card{animation:sheetItemIn 0.5s cubic-bezier(0.22,1,0.36,1) both;}
+.swarm-area.active .swarm-card:nth-child(2){animation-delay:0.05s;}
+.swarm-area.active .swarm-card:nth-child(3){animation-delay:0.10s;}
+.swarm-area.active .swarm-card:nth-child(4){animation-delay:0.15s;}
+.swarm-area.active .swarm-card:nth-child(5){animation-delay:0.20s;}
+.swarm-area.active .swarm-card:nth-child(6){animation-delay:0.25s;}
+@media (prefers-reduced-motion: reduce){
+  .sheet-body > *, .swarm-area.active .swarm-card{animation:none;}
+}
+
+@media (max-width:680px){
+  .platform-grid{grid-template-columns:repeat(2,1fr);}
+  .bottom-dock{gap:8px;padding-left:8px;padding-right:8px;}
+}
+@media (max-width:420px){
+  .platform-grid{grid-template-columns:1fr;}
+  .dock-btn span.dock-label{display:none;}
+  .dock-btn{padding:10px 13px;}
+  .cmd-card{flex-wrap:wrap;}
+}
+@media (max-height:520px){
+  .sheet-backdrop{padding:8px;}
+  .sheet-card{max-height:calc(100vh - 16px);border-radius:20px;}
+  .sheet-head{padding:10px 16px 8px;}
+  .sheet-title{font-size:15px;}
+  .sheet-close{width:28px;height:28px;font-size:16px;}
+  .sheet-body{padding:10px 14px 14px;gap:8px;}
+  .platform-grid{grid-template-columns:repeat(3,1fr);gap:7px;}
+  .platform-card{padding:8px 9px;gap:4px;border-radius:13px;}
+  .platform-name{font-size:12px;}
+  .platform-couple{font-size:10.5px;}
+  .event-chip{font-size:9.5px;padding:1px 5px;}
+  .cmd-card{padding:6px 9px 6px 10px;gap:9px;border-radius:12px;}
+  .cmd-icon{width:26px;height:26px;border-radius:8px;}
+  .cmd-title{font-size:12px;}
+  .cmd-desc{display:none;}
+  .cmd-code{font-size:10.5px;}
+  .cmd-btn{padding:5px 8px;font-size:11px;}
+  .compact-card{padding:7px;}
+  .compact-v{font-size:16px;}
+  .stat-tile{padding:8px 10px;}
+  .stat-v{font-size:18px;}
+  .mini-spark svg{height:56px;}
+  .dock-btn svg{width:15px;height:15px;}
+}
+.event-right{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;}
+.event-tok{font-size:11.5px;font-weight:650;color:var(--ink-muted);font-variant-numeric:tabular-nums;}
+.sheet-card{max-height:calc(100vh - 40px);}
+.sheet-card.wide{width:min(860px, 100%);}
+@media (min-width:681px) and (min-height:521px){
+  .cmd-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .cmd-card{align-items:flex-start;padding:12px 12px 12px 13px;}
+  .cmd-actions{flex-direction:column;align-self:center;}
+  .cmd-title{gap:6px;}
+  .cmd-code{white-space:normal;word-break:break-word;}
+}
+.platform-name{white-space:nowrap;}
+@media (max-width:760px){
+  .platform-top{flex-wrap:wrap;}
+}
+/* Narrow panes: keep HUD and the 5-button dock on one row, nothing clipped */
+@media (max-width:720px){
+  .top-hud{flex-wrap:nowrap;gap:6px;padding-left:8px;padding-right:8px;}
+  .hud-pill{padding:5px 10px 5px 6px;gap:6px;min-width:0;}
+  .pill-icon{width:24px;height:24px;}
+  .xp-track{width:40px;}
+  .view-tab{padding:5px 10px;}
+  .bottom-dock{flex-wrap:nowrap;gap:7px;padding-left:8px;padding-right:8px;}
+  .dock-btn{padding:9px 12px;font-size:13px;gap:6px;}
+}
+@media (max-width:540px){
+  .hud-pill .pill-icon{display:none;}
+  .hud-pill{padding:5px 9px;}
+  .pill-label{font-size:9px;}
+  .pill-val{font-size:12px;}
+  .xp-track{display:none;}
+  .dock-btn{padding:8px 10px;font-size:12px;}
+  .dock-btn svg{width:15px;height:15px;}
+  .dock-badge{min-width:18px;height:18px;font-size:10.5px;padding:0 5px;}
+}
+@media (max-height:520px){
+  .bottom-dock{flex-wrap:nowrap;}
+  .sheet-card{max-height:calc(100vh - 16px);}
+}
+.swarm-babies{display:inline-flex;align-items:flex-end;margin-left:2px;}
+.swarm-babies .baby-svg{width:30px;height:30px;animation:idleBob 2.6s ease-in-out infinite;}
+.swarm-babies .baby-svg + .baby-svg{margin-left:-6px;animation-delay:-1.1s;}
+@media (min-width:1100px){
+  .swarm-grid:has(.swarm-card:nth-child(6):last-child){grid-template-columns:repeat(3, minmax(0, 1fr));width:min(900px,100%);}
+}
 </style>
 </head>
 <body>
@@ -1146,24 +1546,30 @@ html,body{
   <footer class="bottom-dock">
     <button class="dock-btn primary" id="btn-pet" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-      <span>Celebrate</span>
+      <span class="dock-label">Celebrate</span>
     </button>
 
     <button class="dock-btn violet" id="btn-replay" type="button" title="Replay Intro">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-      <span>How They Met</span>
+      <span class="dock-label">Story</span>
       <span class="sr-only">Replay Intro</span>
     </button>
 
     <button class="dock-btn" id="btn-lessons" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      <span>Lessons</span>
+      <span class="dock-label">Lessons</span>
       <span class="dock-badge" id="badge-lessons">0</span>
     </button>
 
     <button class="dock-btn" id="btn-stats" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
-      <span>Stats</span>
+      <span class="dock-label">Stats</span>
+    </button>
+
+    <button class="dock-btn" id="btn-tools" type="button" title="Tools &amp; Functions" aria-haspopup="dialog" aria-controls="sheet-tools">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      <span class="dock-label">Tools</span>
+      <span class="dock-badge" id="badge-tools">0</span>
     </button>
   </footer>
 </div>
@@ -1199,6 +1605,21 @@ html,body{
 </div>
 
 <!-- ADORABLE "HOW THEY MET" INTRO CUTSCENE -->
+<!-- TOOLS / FUNCTIONS SLIDE-UP SHEET -->
+<div class="sheet-backdrop" id="sheet-tools" role="dialog" aria-modal="true" aria-label="Tools and Functions">
+  <div class="sheet-card wide">
+    <div class="sheet-head">
+      <div class="sheet-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B5766" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span>Tools &amp; Functions</span>
+        <span class="mode-chip" id="tools-mode">Snapshot</span>
+      </div>
+      <button class="sheet-close" data-close="sheet-tools" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body" id="tools-body"></div>
+  </div>
+</div>
+
 <div class="intro-overlay" id="intro-overlay" role="dialog" aria-modal="true" aria-label="How They Met">
   <button class="intro-skip" id="btn-skip" type="button">Skip</button>
   <div class="intro-kicker" id="intro-kicker">How they met</div>
@@ -1696,12 +2117,27 @@ html,body{
     document.getElementById("badge-lessons").textContent = lessons.length;
     document.getElementById("sheet-lessons-count").textContent = lessons.length + (data.archived_lessons ? " (+" + data.archived_lessons + " archived)" : "");
     var lBody = document.getElementById("lessons-body");
+    var comp = data.compaction || {};
+    var ctxTok = comp.context_tokens != null ? "~" + comp.context_tokens : "<" + (comp.budget || 150);
+    var compactHtml = '<div class="compact-card" id="lessons-compaction">'
+      + '<div class="compact-tile"><div class="compact-k">Active rules</div><div class="compact-v">' + lessons.length + '</div><div class="compact-s">max ' + (comp.max_active || 20) + ' kept</div></div>'
+      + '<div class="compact-tile"><div class="compact-k">Archived</div><div class="compact-v">' + (data.archived_lessons || 0) + '</div><div class="compact-s">older lessons</div></div>'
+      + '<div class="compact-tile"><div class="compact-k">Context</div><div class="compact-v">' + esc(ctxTok) + '</div><div class="compact-s">tokens &middot; budget &lt;' + (comp.budget || 150) + '</div></div>'
+      + '</div>';
+    var lessonItems;
     if (!lessons.length) {
-      lBody.innerHTML = '<div class="lesson-item"><span class="lesson-num">&#9829;</span><div>No lessons logged yet. Run <code>partner.py lesson "..."</code> to teach your companion a durable rule.</div></div>';
+      lessonItems = '<div class="lesson-item"><span class="lesson-num">&#9829;</span><div>No lessons logged yet. Run <code>partner.py lesson "..."</code> to teach your companion a durable rule.</div></div>';
     } else {
-      lBody.innerHTML = lessons.slice().reverse().map(function(rule, idx){
+      lessonItems = lessons.slice().reverse().map(function(rule, idx){
         return '<div class="lesson-item"><span class="lesson-num">' + (idx + 1) + '</span><div>' + esc(rule) + '</div></div>';
       }).join("");
+    }
+    var lessonsKey = compactHtml + lessonItems;
+    if (lBody.dataset.key !== lessonsKey) {
+      lBody.dataset.key = lessonsKey;
+      lBody.innerHTML = compactHtml
+        + '<div class="sheet-section"><span>Durable self-correction rules</span><span class="sec-note">newest first</span></div>'
+        + lessonItems;
     }
 
     /* Stats sheet */
@@ -1726,9 +2162,31 @@ html,body{
         + '<polyline fill="none" stroke="#A855F7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/>'
         + '</svg></div>';
     }
-    var recentEvents = (s.history || []).slice(-6).reverse().map(function(ev){
+    function momentLabel(ev){
+      if (ev.note) {
+        if (ev.type === "spawn-helper") return "Spawned helper \u201c" + String(ev.note).replace(/-/g, " ") + "\u201d";
+        if (ev.type === "lesson") return "Lesson: " + ev.note;
+        return ev.note;
+      }
+      var t = ev.type || ev.kind || ev.result || "turn";
+      var hook = ev.source === "hook";
+      if (t === "win") return hook ? "Hook-verified turn \u00b7 tests passed" : "Verified win";
+      if (t === "mistake") return hook ? "Hook-scored turn \u00b7 verification failed" : "Mistake logged";
+      return cap(String(t).replace(/[-_]/g, " "));
+    }
+    var moments = (s.history || []).slice();
+    var hookMetrics = (s.metrics || []).filter(function(mm){ return mm.source === "hook"; });
+    if (hookMetrics.length && !moments.some(function(ev){ return ev.source === "hook"; })) {
+      // Hooks record their scored turns in metrics; lead with the latest hook-verified turns.
+      var others = moments.slice(-2);
+      moments = hookMetrics.slice(-(6 - others.length)).map(function(mm){
+        return { type: mm.result || "win", source: "hook", note: "", at: mm.at, tokens_turn: mm.tokens_turn };
+      }).concat(others);
+    }
+    var recentEvents = moments.slice(-6).reverse().map(function(ev){
       var src = ev.source === "hook" ? '<span class="event-tag">hook</span>' : '<span class="event-tag self">self</span>';
-      return '<div class="event-row"><span>' + esc(ev.note || ev.kind || ev.result || "Turn") + '</span>' + src + '</div>';
+      var tok = ev.tokens_turn ? '<span class="event-tok">' + Number(ev.tokens_turn).toLocaleString() + ' tok</span>' : '';
+      return '<div class="event-row"><span>' + esc(momentLabel(ev)) + '</span><span class="event-right">' + tok + src + '</span></div>';
     }).join("");
     document.getElementById("stats-body").innerHTML = ''
       + '<div class="stat-grid">'
@@ -1737,8 +2195,145 @@ html,body{
       + '  <div class="stat-tile"><div class="stat-k">Avg Tokens</div><div class="stat-v">' + esc(avgTok) + '</div><div class="stat-s">streak ' + (s.streak || 0) + 'x</div></div>'
       + '</div>'
       + sparkHtml
-      + (recentEvents ? '<div style="font-size:12px;font-weight:900;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.06em;margin-top:4px">Recent Moments</div>' + recentEvents : '');
+      + (recentEvents ? '<div class="sheet-section"><span>Recent Hook Moments</span></div>' + recentEvents : '');
+    var sBody = document.getElementById("stats-body");
+    var statsHtml = sBody.innerHTML;
+    if (sBody.dataset.key === statsHtml) { /* unchanged */ }
+    sBody.dataset.key = statsHtml;
+    renderTools(data);
     renderSwarm(data);
+  }
+
+  /* ---- Tools / Functions sheet ---- */
+  var COMMANDS = [
+    { id: "gf", title: "Open the Pou room", desc: "Live companion dashboard in your browser.",
+      cmd: "gf", icon: "home" },
+    { id: "watch", title: "Live terminal status bar", desc: "Blinking mini-Pou panel for a terminal or tmux split pane.",
+      cmd: "gf watch", icon: "term" },
+    { id: "artifact", title: "Self-contained HTML widget", desc: "Zero-network Swarm artifact for Grok Bot, Claude, ChatGPT or Muse.",
+      cmd: "gf artifact --swarm", icon: "box" },
+    { id: "lesson", title: "Log a durable lesson", desc: "Turn a mistake into a permanent self-correction rule.",
+      cmd: 'partner.py lesson "Run the full test suite before saying done"', icon: "book" },
+    { id: "compact", title: "Auto-compact context", desc: "Archive old lessons and keep the partner context under 150 tokens.",
+      cmd: "partner.py compact", icon: "zip", run: "compact" },
+    { id: "spawn", title: "Spawn a helper", desc: "Building a Family: scaffold a reusable Family Helper micro-skill.",
+      cmd: 'partner.py spawn-helper "Check Links"', icon: "baby", run: "spawn-helper" }
+  ];
+  var CMD_ICONS = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    term: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/>',
+    box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    zip: '<path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M12 3v6"/><path d="M9 12h6"/>',
+    baby: '<circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/><path d="M9.5 15c1.5 1.2 3.5 1.2 5 0"/>'
+  };
+  var isLiveServer = false;
+  var toolsBuilt = false;
+
+  function copyText(text, btn){
+    function done(ok){
+      var old = btn.getAttribute("data-label") || btn.innerHTML;
+      btn.setAttribute("data-label", old);
+      btn.classList.toggle("done", ok);
+      btn.textContent = ok ? "Copied" : "Select & copy";
+      setTimeout(function(){ btn.innerHTML = old; btn.classList.remove("done"); }, 1600);
+    }
+    function fallback(){
+      var ok = false;
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", "");
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (e) { ok = false; }
+      done(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function(){ done(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function runAction(action, card){
+    var out = card.querySelector(".cmd-output");
+    out.classList.add("show");
+    if (!isLiveServer) {
+      out.textContent = action === "compact"
+        ? "Preview (artifact mode): run  partner.py compact  in your terminal to archive old lessons and keep context under 150 tokens."
+        : "Preview (artifact mode): run  partner.py spawn-helper \"Check Links\"  in your terminal to scaffold a Family Helper micro-skill.";
+      return;
+    }
+    out.textContent = "Running\u2026";
+    fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" },
+                           body: JSON.stringify({ action: action }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){ out.textContent = d.output || d.error || "Done."; })
+      .catch(function(){ out.textContent = "Could not reach the local dashboard server."; });
+  }
+
+  function renderTools(data){
+    var info = data.platforms || {};
+    var plats = info.platforms || [];
+    isLiveServer = !embedded;
+    var connected = plats.filter(function(p){ return p.status === "connected" || p.status === "skill" || p.status === "builtin"; }).length;
+    var badge = document.getElementById("badge-tools");
+    if (badge) badge.textContent = connected + "/" + (plats.length || 6);
+    var mode = document.getElementById("tools-mode");
+    if (mode) {
+      mode.textContent = isLiveServer ? "Live \u00b7 local detection" : "Snapshot \u00b7 artifact";
+      mode.classList.toggle("live", isLiveServer);
+    }
+    var body = document.getElementById("tools-body");
+    if (!body) return;
+    var key = JSON.stringify(plats) + "|" + isLiveServer;
+    if (body.dataset.key === key) return;
+    body.dataset.key = key;
+
+    var platHtml = plats.map(function(p){
+      var wired = p.wired || [];
+      var chips = (p.events || []).map(function(ev){
+        return '<span class="event-chip' + (wired.indexOf(ev) >= 0 ? " on" : "") + '">' + esc(ev) + '</span>';
+      }).join("");
+      return '<div class="platform-card" data-platform="' + esc(p.id) + '" data-status="' + esc(p.status) + '">'
+        + '<div class="platform-top"><span class="platform-name"><span class="platform-dot ' + esc(p.status) + '"></span>' + esc(p.name) + '</span>'
+        + '<span class="status-pill ' + esc(p.status) + '">' + esc(p.label) + '</span></div>'
+        + '<div class="platform-couple">' + esc(p.couple || "") + '</div>'
+        + '<div class="event-chips">' + chips + '</div>'
+        + '</div>';
+    }).join("");
+
+    var cmdHtml = COMMANDS.map(function(c){
+      return '<div class="cmd-card" data-cmd="' + esc(c.id) + '">'
+        + '<div class="cmd-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (CMD_ICONS[c.icon] || "") + '</svg></div>'
+        + '<div class="cmd-main">'
+        +   '<div class="cmd-title"><span>' + esc(c.title) + '</span><code class="cmd-code">' + esc(c.cmd) + '</code></div>'
+        +   '<div class="cmd-desc">' + esc(c.desc) + '</div>'
+        +   '<div class="cmd-output" aria-live="polite"></div>'
+        + '</div>'
+        + '<div class="cmd-actions">'
+        +   (c.run && isLiveServer ? '<button class="cmd-btn run" type="button" data-run="' + esc(c.run) + '">Run</button>' : '')
+        +   '<button class="cmd-btn copy" type="button" data-copy="' + esc(c.cmd) + '">Copy</button>'
+        + '</div>'
+        + '</div>';
+    }).join("");
+
+    body.innerHTML = '<div class="sheet-section"><span>Connected platforms &amp; hooks</span><span class="sec-note">'
+      + (isLiveServer ? "detected from your local hook files" : "status at export time") + '</span></div>'
+      + '<div class="platform-grid">' + platHtml + '</div>'
+      + '<div class="sheet-section"><span>Core functions &amp; quick commands</span><span class="sec-note">one-click copy</span></div>'
+      + '<div class="cmd-list">' + cmdHtml + '</div>'
+      + '<div class="tools-foot">Hooks score every turn automatically \u00b7 install them with <code>install.sh --all --hooks</code></div>';
+
+    body.querySelectorAll("[data-copy]").forEach(function(btn){
+      btn.addEventListener("click", function(){ copyText(btn.getAttribute("data-copy"), btn); });
+    });
+    body.querySelectorAll("[data-run]").forEach(function(btn){
+      btn.addEventListener("click", function(){ runAction(btn.getAttribute("data-run"), btn.closest(".cmd-card")); });
+    });
+    toolsBuilt = true;
   }
 
   /* Interactive handlers */
@@ -1853,15 +2448,35 @@ html,body{
   if (window.requestAnimationFrame) window.requestAnimationFrame(immersionTick);
 
   /* Slide-up modals */
-  function openSheet(id){ document.getElementById(id).classList.add("open"); }
-  function closeSheet(id){ document.getElementById(id).classList.remove("open"); }
+  var SHEET_BUTTONS = { "sheet-lessons": "btn-lessons", "sheet-stats": "btn-stats", "sheet-tools": "btn-tools" };
+  function syncSheetButtons(){
+    Object.keys(SHEET_BUTTONS).forEach(function(id){
+      var open = document.getElementById(id).classList.contains("open");
+      document.getElementById(SHEET_BUTTONS[id]).classList.toggle("active-sheet", open);
+    });
+  }
+  function openSheet(id){
+    document.querySelectorAll(".sheet-backdrop.open").forEach(function(bg){ if (bg.id !== id) bg.classList.remove("open"); });
+    var body = document.querySelector("#" + id + " .sheet-body");
+    if (body) { body.style.animation = "none"; void body.offsetWidth; body.style.animation = ""; }
+    document.getElementById(id).classList.add("open");
+    syncSheetButtons();
+  }
+  function closeSheet(id){ document.getElementById(id).classList.remove("open"); syncSheetButtons(); }
   document.getElementById("btn-lessons").addEventListener("click", function(){ openSheet("sheet-lessons"); });
   document.getElementById("btn-stats").addEventListener("click", function(){ openSheet("sheet-stats"); });
+  document.getElementById("btn-tools").addEventListener("click", function(){ openSheet("sheet-tools"); });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape") {
+      document.querySelectorAll(".sheet-backdrop.open").forEach(function(bg){ bg.classList.remove("open"); });
+      syncSheetButtons();
+    }
+  });
   document.querySelectorAll("[data-close]").forEach(function(btn){
     btn.addEventListener("click", function(){ closeSheet(btn.getAttribute("data-close")); });
   });
   document.querySelectorAll(".sheet-backdrop").forEach(function(bg){
-    bg.addEventListener("click", function(e){ if (e.target === bg) bg.classList.remove("open"); });
+    bg.addEventListener("click", function(e){ if (e.target === bg) { bg.classList.remove("open"); syncSheetButtons(); } });
   });
 
   /* Cutscene player */
@@ -1951,8 +2566,10 @@ html,body{
       var tokChip = c.token_delta_pct != null
         ? '<span class="swarm-chip good">' + (c.token_delta_pct > 0 ? '+' : '') + Math.round(c.token_delta_pct) + '% tok</span>'
         : '';
+      var babies = '';
+      for (var bi = 0; bi < Math.min(3, c.family_count || 0); bi++) babies += buildBabySVG(bi + idx, "swb" + idx + "_" + bi);
       return '<div class="swarm-card" data-idx="' + idx + '">'
-        + '<div class="swarm-duo">' + aSvg + pSvg + '</div>'
+        + '<div class="swarm-duo">' + aSvg + pSvg + (babies ? '<span class="swarm-babies" title="' + c.family_count + ' helper(s)">' + babies + '</span>' : '') + '</div>'
         + '<div class="swarm-names">' + esc(cap(c.agent)) + ' <span class="hrt">&#9829;</span> ' + esc(c.partner) + '</div>'
         + '<div class="swarm-meta">'
         + '  <span class="swarm-chip">' + esc(c.stage) + '</span>'
@@ -1979,7 +2596,11 @@ html,body{
       });
     });
 
-    var helpers = sum.shared_helpers || [];
+    var helpers = [], seenHelper = {};
+    (sum.shared_helpers || []).forEach(function(h){
+      var k = String(h.slug || h.name || "helper").toLowerCase();
+      if (!seenHelper[k]) { seenHelper[k] = true; helpers.push(h); }
+    });
     var hEl = document.getElementById("swarm-helpers");
     if (helpers.length) {
       hEl.innerHTML = '<span style="font-size:12px;font-weight:900;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.06em;">Shared Family Helpers:</span>'
@@ -1994,6 +2615,16 @@ html,body{
   var forceIntro = params.get("intro");
   var forceView = params.get("view") || (window.location.hash === "#swarm" ? "swarm" : null);
   var forceEgg = params.get("egg");
+  var forceSheet = params.get("sheet");
+  var forceSay = params.get("say");
+  function maybeSheet(){
+    if (forceSheet && document.getElementById("sheet-" + forceSheet)) openSheet("sheet-" + forceSheet);
+    if (forceSay) {
+      var b = document.getElementById("speech-bubble");
+      b.dataset.userClicked = "1";
+      setBubble(forceSay);
+    }
+  }
   function maybeEgg(){ if (forceEgg === "potato") setTimeout(potatoJealous, 60); }
 
   if (embedded) {
@@ -2002,6 +2633,7 @@ html,body{
     render(embedded);
     if (forceView === "swarm" || embedded.initial_view === "swarm") setView("swarm");
     maybeEgg();
+    maybeSheet();
     if (forceIntro === "1") playIntro(false);
     else if (forceIntro === "hold") playIntro(true);
   } else {
@@ -2011,7 +2643,7 @@ html,body{
         .then(function(r){ return r.json(); })
         .then(function(d){
           render(d);
-          if (first) maybeEgg();
+          if (first) { maybeEgg(); maybeSheet(); }
           if (first) {
             first = false;
             if (forceView === "swarm" || d.initial_view === "swarm") setView("swarm");

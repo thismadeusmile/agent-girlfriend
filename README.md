@@ -120,6 +120,14 @@ gf artifact --swarm     # Embed the entire Swarm Neighborhood inside Grok Bot / 
 
 Toggle between **Couple** and **Swarm** right from the top pill switcher in the Pou UI — click any couple card to jump into their cozy room, and see all **Shared Family Helpers** across your swarm.
 
+## 🧰 Panels: Lessons, Stats & Tools / Functions
+
+The bottom dock of the Pou room opens three panels:
+
+- **Lessons** — durable self-correction rules (max 20 active, older ones archived) and the ~150-token context budget.
+- **Stats** — hook-verified telemetry: share of hook-verified turns, tests pass rate, average tokens, the tokens-per-turn trend, and recent hook moments.
+- **Tools & Functions** — locally detects which platforms and hooks are connected on your machine (Claude Code, Claude CLI, Gemini CLI, Grok Build, Cursor, or any agent via the universal artifact), with nothing leaving your computer. It also lists the core functions and quick commands (`gf`, `gf watch`, `gf artifact --swarm`, `gf lesson`, `partner.py compact`, `partner.py spawn-helper`) with one-click **Copy**, plus **Run** buttons for auto-compact and spawning a helper.
+
 ## 🎯 Installer flags
 
 | Flag | Installs to |
