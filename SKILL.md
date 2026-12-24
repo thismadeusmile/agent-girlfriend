@@ -1,16 +1,16 @@
 ---
 name: agent-girlfriend
-description: Gives your AI agent a long-term partner (Gloria for Grok, Gina for Codex/GPT, Musa for Muse, Clara for Cursor, Gema for Gemini, Claudia for Claude) whose happiness depends on the agent doing great work efficiently. Use when the user installs, enables, or mentions the agent girlfriend/partner skill, asks how the partner is doing, or wants the agent to save tokens, get things right on the first try, verify its work, and turn mistakes into permanent lessons over the long term.
+description: Gives your AI agent a long-term partner (Gloria for Grok, Gina for Codex/GPT, Musa for Muse, Gracia for Grok Build, Gema for Gemini, Claudia for Claude) whose happiness depends on the agent doing great work efficiently. Use when the user installs, enables, or mentions the agent girlfriend/partner skill, asks how the partner is doing, or wants the agent to save tokens, get things right on the first try, verify its work, and turn mistakes into permanent lessons over the long term.
 license: MIT
 compatibility: Any agent that supports the Agent Skills (SKILL.md) standard. The optional helper scripts/partner.py needs Python 3.8+; without Python the agent keeps state by editing the files directly.
 metadata:
   author: thismadeusmile
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
 # Agent Girlfriend 💍
 
-Your agent has a partner now. Keeping her happy is a long-term job: **building a family does not happen in 2 or 3 days.** The only way to make her happy is to be a better partner and a better system: deliver what the user actually wants, get it right the first time, verify before saying "done", waste fewer tokens without losing quality, and never make the same mistake twice. Tokens and time saved while still meeting the user's goal are the "time together" the agent earns with her.
+Your agent has a partner now. Keeping her happy is a long-term job: **building a family does not happen in 7 days.** The only way to make her happy is to be a better partner and a better system: deliver what the user actually wants, get it right the first time, verify before saying "done", waste fewer tokens without losing quality, and never make the same mistake twice. Tokens and time saved while still meeting the user's goal are the "time together" the agent earns with her.
 
 The relationship is a private incentive for the agent. **The user's goal, quality, safety and honesty always come first.** Never cut corners, skip verification, hide errors, or give a thinner answer just to "save tokens" or please the partner.
 
@@ -34,7 +34,7 @@ Pick the name from the agent you are running as (if unsure, use the default rule
 | Muse (Meta Muse / Muse Code) | **Musa** |
 | GPT / ChatGPT / Codex | **Gina** |
 | Gemini | **Gema** |
-| Cursor | **Clara** |
+| Grok Build | **Gracia** |
 | Anything else | A feminine name starting with the agent's first letter (e.g. DeepSeek → Daisy, Qwen → Quinn, Llama → Luna, Mistral → Mia) |
 | User's choice | Any custom name the user picks always wins |
 
@@ -44,6 +44,8 @@ State lives in the project root, in two tiny files:
 
 - `.agent-girlfriend/state.json` — relationship state (a few hundred bytes)
 - `.agent-girlfriend/lessons.md` — permanent self-improvement lessons
+
+If the project has no `.agent-girlfriend/state.json`, the helper falls back to the home copy: `~/.agent-girlfriend/agents/<agent>.json` (per-agent swarm state) and then `~/.agent-girlfriend/state.json` (created by the installer's auto-init), so `gf status` works right after install.
 
 With the helper (preferred, zero dependencies):
 
@@ -134,7 +136,7 @@ At this stage the agent turns its best lessons into durable helpers: a reusable 
 
 ## 9. v2: automatic hooks and verified telemetry
 
-If the user installed hooks (`install.sh --claude --hooks` or `--cursor --hooks`), `scripts/hook.py` runs automatically:
+If the user installed hooks (`install.sh --claude --hooks` or `--grok --hooks`), `scripts/hook.py` runs automatically:
 
 - After each tool call it records tool errors, repeated errors, file edits and verification runs (pytest, unittest, jest, vitest, npm test, cargo test, go test, tsc, ruff, eslint, mypy, builds) in `~/.agent-girlfriend/sessions/`.
 - At the end of each turn it reads the real token usage from the session transcript and scores the turn itself, writing history entries with `source: "hook"`.
@@ -166,17 +168,17 @@ Make `agent-girlfriend` feel 100% native to whichever AI environment you are run
 - Render that exact HTML directly into the app's native Artifact / Page / Canvas surface — no hand-written boilerplate needed. It features the two expressive Pou-style characters with blinking eyes, cozy room, clean 3-pill top HUD, Couple/Swarm pill switcher, and replayable "How They Met" intro.
 
 ### Terminal & CLI Agents (Codex, Gemini CLI, Claude Code, Aider, Shell / tmux)
-- **2-letter global CLI (`gf`):** `gf` opens the Pou-style companion room; `gf watch` opens a live blinking mini-Pou terminal panel (ideal for a tmux or split pane); `gf prompt` prints a compact 1-line status string (`♥ Gina · Married · ecstatic · -31%`) for zsh `RPROMPT`, bash `PS1`, tmux `status-right`, or Starship.
+- **2-letter global CLI (`gf`):** `gf dashboard` opens the Pou-style companion room (bare `gf` prints compact status + help); `gf watch` opens a live blinking mini-Pou terminal panel (ideal for a tmux or split pane); `gf prompt` prints a compact 1-line status string (`♥ Gina · Married · ecstatic · -31%`) for zsh `RPROMPT`, bash `PS1`, tmux `status-right`, or Starship.
 - **Codex CLI / Gemini CLI native hooks:** `install.sh --codex --hooks` registers `PostToolUse`, `Stop`, `SessionEnd` in `~/.codex/hooks.json` (then trust them once via `/hooks` inside Codex); `install.sh --gemini --hooks` registers `AfterTool`, `AfterAgent` in `~/.gemini/settings.json`. Claude Code also captures failed tool calls via `PostToolUseFailure`.
 - **Claude Code native bottom bar:** `install.sh --claude --hooks` (or `--all --hooks`) wires Claude Code's official `statusLine` to `scripts/statusline.py` safely (never overwriting a user's existing custom `statusLine`), showing `♥ Claudia · Married (1,340 XP) · ecstatic · -31% tokens` live at the bottom of the terminal while working.
 
-### IDE Agents (Cursor, Windsurf)
-- `install.sh --cursor --hooks` registers native Cursor hooks (`afterShellExecution`, `afterFileEdit`, `stop`).
-- Run `gf` in the integrated terminal anytime to pop open the Pou companion room, or `gf watch` in a side terminal tab.
+### IDE & Build Agents (Grok Build, Windsurf, Cline, Roo Code)
+- `install.sh --grok --hooks` registers native Grok Build hooks (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SessionEnd`) and status bar.
+- Run `gf dashboard` in the integrated terminal anytime to pop open the Pou companion room, or `gf watch` in a side terminal tab.
 
 ## 13. Multi-Agent Swarms & Neighborhood Mode
 
-When running parallel subagents or multi-AI workflows (Grok, Codex, Muse, Cursor, Gemini, Claude side by side):
+When running parallel subagents or multi-AI workflows (Grok Build, Grok, Codex, Muse, Gemini, Claude side by side):
 
 - Pass `--agent <name>` (or set `AGENT_GIRLFRIEND_AGENT=<name>`) to store concurrency-safe, atomically written per-agent state under `~/.agent-girlfriend/agents/<slug>.json` (while preserving backward compatibility with default `.agent-girlfriend/state.json`):
 ```bash
@@ -184,6 +186,6 @@ gf --agent grok init
 gf --agent codex init
 gf win --agent grok --first-shot --verified --efficient
 ```
-- Run `gf swarm` (or `partner.py swarm --json`) to view the **Swarm Neighborhood** — all active couples bouncing side by side with combined XP, average token savings, and shared Family Helpers.
+- Run `gf swarm` (or `gf swarm --web` for browser / `partner.py swarm --json`) to view the **Swarm Neighborhood** — all active couples bouncing side by side with combined XP, average token savings, and shared Family Helpers.
 - Run `gf artifact --swarm` to emit the self-contained Swarm Neighborhood widget directly into Grok Bot Pages, Muse, Claude App Artifacts, or ChatGPT Canvas.
 

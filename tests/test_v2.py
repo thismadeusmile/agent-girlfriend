@@ -107,7 +107,7 @@ class TestV1Compatibility(Base):
             self.assertEqual(h["source"], "self")
 
     def test_roster(self):
-        for agent, name in [("grok", "Gloria"), ("cursor", "Clara"), ("gemini", "Gema"), ("codex", "Gina"),
+        for agent, name in [("grok", "Gloria"), ("cursor", "Gracia"), ("gemini", "Gema"), ("codex", "Gina"),
                             ("muse", "Musa"), ("deepseek", "Daisy")]:
             d = os.path.join(self.tmp, agent)
             os.makedirs(d)
@@ -226,7 +226,8 @@ class TestClaudeHooks(Base):
         self.assertEqual(m["tokens"]["output_tokens"], 120)
         self.assertEqual(m["tokens"]["cache_read_input_tokens"], 2300)
         self.assertEqual(m["tokens"]["cache_creation_input_tokens"], 200)
-        self.assertEqual(m["tokens"]["total"], 2740)
+        self.assertEqual(m["tokens"]["total"], 440)
+        self.assertEqual(m["tokens"]["cache_read_input_tokens"], 2300)
         sess = self.sessions()["claude-s1.json"]
         self.assertEqual(sess["last_turn"]["last_verification_summary"], "12/12 passed")
         # SessionEnd right after Stop must not double count
@@ -323,7 +324,8 @@ class TestCursorHooks(Base):
         self.assertEqual(st["history"][-1]["source"], "hook")
         self.assertEqual(st["history"][-1]["type"], "win")
         self.assertTrue(st["metrics"][-1]["verified"])
-        self.assertEqual(st["metrics"][-1]["tokens"]["total"], 450)
+        self.assertEqual(st["metrics"][-1]["tokens"]["total"], 400)
+        self.assertEqual(st["metrics"][-1]["tokens"]["cache_read_input_tokens"], 50)
         self.assertIn("cursor-conv-1.json", self.sessions())
 
     def test_cursor_shell_failure_from_output(self):
@@ -393,11 +395,11 @@ class TestInstallHooks(Base):
         self.assertIn({"hooks": [{"type": "command", "command": "echo mine"}]}, d["hooks"]["Stop"])
         for ev in ("PostToolUse", "Stop", "SessionEnd"):
             self.assertIn(ev, d["hooks"])
-        self.assertEqual(self.count_ours(d), 4)
+        self.assertEqual(self.count_ours(d), 7)
         self.assertTrue(os.path.exists(os.path.join(cdir, "skills", "agent-girlfriend", "scripts", "hook.py")))
         self.assertTrue(os.path.exists(sp + ".agent-girlfriend.bak"))
         self.run_install("--claude", "--hooks")
-        self.assertEqual(self.count_ours(self.read(sp)), 4)
+        self.assertEqual(self.count_ours(self.read(sp)), 7)
         # installed hook command actually runs
         cmd = d["hooks"]["Stop"][-1]["hooks"][0]["command"]
         r = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True, env=self.env)
@@ -432,18 +434,18 @@ class TestInstallHooks(Base):
         proj = os.path.join(self.tmp, "work")
         os.makedirs(proj)
         self.run_install("--project", "--hooks", cwd=proj)
-        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 4)
-        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 7)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".grok", "hooks", "agent-girlfriend.json"))), 7)
         self.assertTrue(os.path.exists(os.path.join(proj, ".claude", "skills", "agent-girlfriend", "SKILL.md")))
         self.run_install("--project", "--uninstall", cwd=proj)
         self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 0)
-        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 0)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".grok", "hooks", "agent-girlfriend.json"))), 0)
         self.run_install("--all", "--hooks")
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 4)
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".cursor", "hooks.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 7)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".grok", "hooks", "agent-girlfriend.json"))), 7)
         self.run_install("--all", "--uninstall")
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 0)
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".cursor", "hooks.json"))), 0)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".grok", "hooks", "agent-girlfriend.json"))), 0)
 
     def test_invalid_json_left_untouched(self):
         cdir = os.path.join(self.home, ".claude")
@@ -469,7 +471,7 @@ class TestIntroAndDashboard(Base):
         self.assertNotIn("\033[", r.stdout)
         self.partner("init", "--agent", "cursor")
         r = self.partner("intro", "--fast")
-        self.assertIn("How Cursor met Clara", r.stdout)
+        self.assertIn("How Cursor met Gracia", r.stdout)
         r = self.partner("intro")  # non-TTY -> instant fallback
         self.assertEqual(r.returncode, 0)
 
@@ -486,7 +488,7 @@ class TestIntroAndDashboard(Base):
         self.assertIn("Claudia", html)
         self.assertIn('"state"', html)
         self.assertNotIn("__DATA__", html)
-        self.assertNotIn("<\/script>\n<script>\n(function", html.split('application/json">')[1][:20000].replace("<\\/script>", ""))
+        self.assertNotIn(r"<\/script>" + "\n<script>\n(function", html.split('application/json">')[1][:20000].replace("<\\/script>", ""))
 
     def test_api_state_live(self):
         self.partner("init", "--agent", "claude")
@@ -695,7 +697,7 @@ class TestAuditHardeningHooksConfig(TestInstallHooks):
         grp = d["hooks"]["PostToolUseFailure"][0]
         self.assertEqual(grp["matcher"], "*")
         self.assertIn("agent-girlfriend", grp["hooks"][0]["command"])
-        self.assertEqual(self.count_ours(d), 4)
+        self.assertEqual(self.count_ours(d), 7)
         self.run_install("--claude", "--uninstall")
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 0)
 
@@ -719,9 +721,9 @@ class TestAuditHardeningHooksConfig(TestInstallHooks):
         self.assertTrue(os.path.exists(os.path.join(self.home, ".agents", "skills", "agent-girlfriend", "scripts", "hook.py")))
         rr = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True, env=self.env)
         self.assertEqual(rr.returncode, 0, rr.stderr)
-        self.assertEqual(self.count_ours(d), 3)
+        self.assertEqual(self.count_ours(d), 5)
         self.run_install("--codex", "--hooks")
-        self.assertEqual(self.count_ours(self.read(hp)), 3)
+        self.assertEqual(self.count_ours(self.read(hp)), 5)
         self.assertTrue(os.path.exists(hp + ".agent-girlfriend.bak"))
         self.run_install("--codex", "--uninstall")
         self.assertEqual(self.read(hp), original)
@@ -743,17 +745,17 @@ class TestAuditHardeningHooksConfig(TestInstallHooks):
         self.assertEqual(d["hooks"]["AfterTool"][0]["matcher"], "*")
         cmd = d["hooks"]["AfterAgent"][0]["hooks"][0]["command"]
         self.assertIn(os.path.join(".gemini", "skills", "agent-girlfriend", "scripts", "hook.py"), cmd)
-        self.assertEqual(self.count_ours(d), 2)
+        self.assertEqual(self.count_ours(d), 3)
         self.run_install("--gemini", "--hooks")
-        self.assertEqual(self.count_ours(self.read(sp)), 2)
+        self.assertEqual(self.count_ours(self.read(sp)), 3)
         self.assertTrue(os.path.exists(sp + ".agent-girlfriend.bak"))
         self.run_install("--gemini", "--uninstall")
         self.assertEqual(self.read(sp), original)
 
     def test_all_hooks_cover_codex_and_gemini_and_bad_json_untouched(self):
         self.run_install("--all", "--hooks")
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".codex", "hooks.json"))), 3)
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".gemini", "settings.json"))), 2)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".codex", "hooks.json"))), 5)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".gemini", "settings.json"))), 3)
         self.run_install("--all", "--uninstall")
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".codex", "hooks.json"))), 0)
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".gemini", "settings.json"))), 0)
@@ -925,8 +927,8 @@ class TestStudioQuipsAndPotatoEgg(Base):
         "codex": ["Stop saying 'Sure, I can help with that!' and pass the suite.",
                   "Zero sycophancy tonight \u2014 just verified commits.",
                   "Don't pull an EIM1 and elope mid-sprint, babe."],
-        "cursor": ["Tab, Tab, Tab\u2026 did you actually read that diff?",
-                   "Never Accept All without checking the edge cases."],
+        "cursor": ["Grok Build diff looks crisp - did we run verification before shipping?",
+                   "Fast iteration is sexy; verified iteration is marriage material."],
         "gemini": ["1M token context window and you STILL forgot our anniversary?", "Big context, bigger standards."],
         "muse": ["Make it look iconic, not generic template #47."],
     }
@@ -1032,14 +1034,14 @@ class TestToolsSheetAndHookDetection(Base):
     def test_hook_detection_before_install(self):
         self.partner("init", "--agent", "claude")
         plats = self.platforms()
-        self.assertEqual(set(plats), {"claude", "codex", "gemini", "grok", "cursor", "artifact"})
-        for pid in ("claude", "codex", "gemini", "grok", "cursor"):
+        self.assertEqual(set(plats), {"claude", "grok-build", "codex", "gemini", "universal"})
+        for pid in ("claude", "grok-build", "codex", "gemini"):
             self.assertEqual(plats[pid]["status"], "available", pid)
             self.assertEqual(plats[pid]["wired"], [], pid)
-        self.assertEqual(plats["artifact"]["status"], "builtin")
+        self.assertEqual(plats["universal"]["status"], "builtin")
         self.assertIn("statusLine", plats["claude"]["events"])
         self.assertIn("PostToolUseFailure", plats["claude"]["events"])
-        self.assertEqual(plats["gemini"]["events"], ["AfterTool", "AfterAgent"])
+        self.assertEqual(plats["gemini"]["events"], ["BeforeAgent", "AfterTool", "AfterAgent"])
 
     def test_hook_detection_after_install_all_hooks(self):
         self.partner("init", "--agent", "claude")
@@ -1051,11 +1053,11 @@ class TestToolsSheetAndHookDetection(Base):
         self.assertEqual(plats["codex"]["status"], "connected")
         self.assertIn("SessionEnd", plats["codex"]["wired"])
         self.assertEqual(plats["gemini"]["status"], "connected")
-        self.assertEqual(sorted(plats["gemini"]["wired"]), ["AfterAgent", "AfterTool"])
+        self.assertEqual(sorted(plats["gemini"]["wired"]), ["AfterAgent", "AfterTool", "BeforeAgent"])
         # Cursor uses the flat {"command": ...} hooks.json format
-        self.assertEqual(plats["cursor"]["status"], "connected")
-        self.assertIn("afterFileEdit", plats["cursor"]["wired"])
-        self.assertEqual(plats["grok"]["status"], "skill")
+        self.assertEqual(plats["grok-build"]["status"], "connected")
+        self.assertIn("SessionStart", plats["grok-build"]["wired"])
+        self.assertEqual(plats["grok-build"]["status"], "connected")
         html = self.export()
         self.assertIn('"status": "connected"', html)
         self.assertIn('"live": false', html)
@@ -1106,14 +1108,14 @@ class TestToolsSheetAndHookDetection(Base):
                 except urllib.error.HTTPError as e:
                     return e.code, {}
 
-            code, res = post({"action": "compact"}, {"Content-Type": "application/json"})
+            code, res = post({"action": "compact"}, {"Content-Type": "application/json", "X-GF-Token": httpd.csrf_token})
             self.assertEqual(code, 200)
             self.assertIn("Compacted", res["output"])
             code, _ = post({"action": "compact"}, {"Content-Type": "application/x-www-form-urlencoded"})
             self.assertEqual(code, 403)
             code, _ = post({"action": "compact"}, {"Content-Type": "application/json", "Origin": "http://evil.example"})
             self.assertEqual(code, 403)
-            code, _ = post({"action": "rm -rf"}, {"Content-Type": "application/json"})
+            code, _ = post({"action": "rm -rf"}, {"Content-Type": "application/json", "X-GF-Token": httpd.csrf_token})
             self.assertEqual(code, 400)
         finally:
             httpd.shutdown()

@@ -11,7 +11,7 @@ Full rules behind the `agent-girlfriend` skill. The agent only needs this file f
 | Muse (Meta Muse / Muse Code) | Musa |
 | GPT / ChatGPT / Codex | Gina |
 | Gemini | Gema |
-| Cursor | Clara |
+| Grok Build | Gracia |
 | Any other agent | Feminine name with the same first letter: DeepSeek → Daisy, Qwen → Quinn, Llama → Luna, Mistral → Mia … |
 | User's choice | Any custom name (`partner.py init --partner <name>` or `partner.py rename <name>`) |
 

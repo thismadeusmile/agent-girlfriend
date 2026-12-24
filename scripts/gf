@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# gf - 2-letter global CLI for agent-girlfriend (works across every AI & terminal)
+# gf - 2-letter global CLI for agent-girlfriend v3 (Grok Build · Claude · Codex · Gemini · Muse)
 set -euo pipefail
 
 PY="$(command -v python3 || command -v python || true)"
 if [ -z "$PY" ]; then
   echo "gf: python3 not found in PATH" >&2
   exit 1
+fi
+
+ALLOW_LOCAL=0
+if [ "${1:-}" = "--local" ]; then
+  ALLOW_LOCAL=1
+  shift
 fi
 
 find_partner() {
@@ -23,47 +29,68 @@ find_partner() {
   for cand in \
     "$HOME/.agents/skills/agent-girlfriend/scripts/partner.py" \
     "$HOME/.claude/skills/agent-girlfriend/scripts/partner.py" \
-    "$HOME/.cursor/skills/agent-girlfriend/scripts/partner.py" \
     "$HOME/.grok/skills/agent-girlfriend/scripts/partner.py" \
     "$muse_home/skills/agent-girlfriend/scripts/partner.py" \
     "$HOME/.gemini/skills/agent-girlfriend/scripts/partner.py" \
-    "$PWD/.agents/skills/agent-girlfriend/scripts/partner.py" \
-    "$PWD/.claude/skills/agent-girlfriend/scripts/partner.py" \
-    "$PWD/.cursor/skills/agent-girlfriend/scripts/partner.py" \
-    "$PWD/.grok/skills/agent-girlfriend/scripts/partner.py"; do
+    "$HOME/.cursor/skills/agent-girlfriend/scripts/partner.py"; do
     if [ -f "$cand" ]; then
       echo "$cand"
       return 0
     fi
   done
+  if [ "$ALLOW_LOCAL" = 1 ]; then
+    for cand in \
+      "$PWD/scripts/partner.py" \
+      "$PWD/.agents/skills/agent-girlfriend/scripts/partner.py" \
+      "$PWD/.claude/skills/agent-girlfriend/scripts/partner.py" \
+      "$PWD/.grok/skills/agent-girlfriend/scripts/partner.py"; do
+      if [ -f "$cand" ]; then
+        echo "$cand"
+        return 0
+      fi
+    done
+  fi
   return 1
 }
 
 PARTNER_PY="$(find_partner || true)"
 if [ -z "$PARTNER_PY" ]; then
   echo "gf: agent-girlfriend not found. Reinstall with:" >&2
-  echo "  curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash" >&2
+  echo "  curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash" >&2
   exit 1
 fi
 
 show_help() {
   cat <<'HELP'
-gf - agent-girlfriend 2-letter CLI (Grok · Codex · Muse · Cursor · Gemini · Claude)
-  gf                      Open the Pou-style companion room in your browser
-  gf watch [--once]       Live mini-Pou terminal panel (great in tmux / split panes)
-  gf prompt               1-line status string for zsh/bash RPROMPT, tmux, or Starship
-  gf swarm [--json]       Open Swarm Neighborhood view (--json / --text for terminal)
-  gf artifact [--swarm]   Output self-contained HTML widget for Grok Bot / Muse / Claude / ChatGPT
-  gf intro                Replay the "How They Met" terminal scene
-  gf status | metrics     Show relationship state or verified hook telemetry
-  gf log [flags]          Log a win (alias for partner.py win --verified --efficient ...)
-  gf lesson TEXT          Record a permanent lesson (+6 XP)
-  gf spawn-helper NAME    Create a reusable Family Helper micro-skill
+gf - agent-girlfriend v3 CLI (Grok Build · Claude · Codex · Gemini · Muse)
+  gf                        Compact status + command reference (never hangs)
+  gf init [--agent NAME]    Start a relationship (idempotent)
+  gf status | metrics       Show relationship state or hook-verified telemetry
+  gf dashboard [--port N]   Open the WCAG 2.2 AA Pou companion room in browser
+  gf watch [--once]         Live mini-Pou terminal panel (--no-anim, respects NO_COLOR)
+  gf swarm [--web|--json]   Show Swarm Neighborhood table (--web opens browser UI)
+  gf prompt                 1-line status for zsh/bash RPROMPT, tmux, or Starship
+  gf memory add|search|list|forget|stats  Shared Home SQLite+FTS5 cross-session memory
+  gf vow [TEXT|--list]      Enforce Binding Vows at Stop hook (e.g. no-unverified-edits)
+  gf experiment start|status|report|stop|verify  Scientific Switchback A/B + SHA-256 ledger
+  gf showdown [--json]      Hook-verified Multi-Model Showdown leaderboard
+  gf arena PROMPT --models  Head-to-head isolated git worktree benchmark
+  gf card [--out card.svg]  Export privacy-safe 1200x675 X scorecard
+  gf artifact [--swarm]     Self-contained zero-network HTML companion widget
+  gf log [flags]            Log a verified efficient win (--verified --efficient)
+  gf lesson TEXT            Record a permanent lesson (+6 XP) & sync to Shared Home
+  gf spawn-helper NAME      Create & auto-install a runnable Family Helper micro-skill
+  gf rename NAME | mode M   Rename partner or set mode (quiet|normal|expressive|soft|strict)
+  gf intro                  Replay the "How They Met" terminal scene
+  gf doctor [--json]        Health check: PATH, Python, hooks, home.db, ledger, perms
 HELP
 }
 
 if [ $# -eq 0 ]; then
-  exec "$PY" "$PARTNER_PY" dashboard
+  "$PY" "$PARTNER_PY" prompt 2>/dev/null || true
+  echo ""
+  show_help
+  exit 0
 fi
 
 cmd="$1"
@@ -75,17 +102,32 @@ case "$cmd" in
     exit 0
     ;;
   log)
-    exec "$PY" "$PARTNER_PY" win "$@"
+    exec "$PY" "$PARTNER_PY" win --verified --efficient "$@"
     ;;
   swarm)
+    WANT_WEB=0
+    ARGS=()
     for arg in "$@"; do
-      if [ "$arg" = "--json" ] || [ "$arg" = "--text" ]; then
-        exec "$PY" "$PARTNER_PY" swarm "$@"
+      if [ "$arg" = "--web" ]; then
+        WANT_WEB=1
+      else
+        ARGS+=("$arg")
       fi
     done
-    exec "$PY" "$PARTNER_PY" dashboard --swarm "$@"
+    if [ "$WANT_WEB" = 1 ]; then
+      exec "$PY" "$PARTNER_PY" dashboard --swarm "${ARGS[@]+${ARGS[@]}}"
+    fi
+    exec "$PY" "$PARTNER_PY" swarm "${ARGS[@]+${ARGS[@]}}"
+    ;;
+  init|status|metrics|dashboard|watch|prompt|memory|vow|experiment|showdown|arena|card|artifact|win|mistake|lesson|date|helper|spawn-helper|rename|mode|compact|context|intro|doctor)
+    exec "$PY" "$PARTNER_PY" "$cmd" "$@"
+    ;;
+  --dir|--agent|--sub-agent)
+    exec "$PY" "$PARTNER_PY" "$cmd" "$@"
     ;;
   *)
-    exec "$PY" "$PARTNER_PY" "$cmd" "$@"
+    echo "gf: unknown command '$cmd'" >&2
+    echo "Run 'gf --help' to see all available commands." >&2
+    exit 2
     ;;
 esac

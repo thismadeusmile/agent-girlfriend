@@ -1,131 +1,142 @@
 #!/usr/bin/env python3
-"""statusline.py - native terminal status bar for agent-girlfriend.
+"""statusline.py - fast, decoupled native terminal status bar for agent-girlfriend v3.
 
-Conforms to Claude Code's native statusLine command contract and also works in
-any shell prompt, tmux status-right, or Starship custom module (--plain).
-
-Reads optional JSON from stdin (model / workspace / cost / context_window),
-never crashes, always exits 0, and outputs a single clean line in <30ms.
+Completely decoupled from partner.py (zero heavy imports; ~25-40 ms cold start in Python 3).
+Sanitizes ANSI/OSC/8-bit C1 escape sequences and Unicode bidi overrides from all state fields.
+Works with Claude Code's native statusLine, Grok Build, zsh/bash RPROMPT, tmux, Starship.
 Standard library only (Python 3.8+).
 """
 import argparse
 import json
 import os
+import re
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
-import partner  # noqa: E402
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from gf_core.security import strip_ansi as _strip_ansi  # noqa: E402
 
 MOOD_ANSI = {
-    "ecstatic": "95",     # bright pink/magenta
-    "happy": "92",        # bright green
-    "chill": "96",        # bright cyan
-    "annoyed": "93",      # yellow
-    "distant": "94",      # blue
-    "heartbroken": "91",  # red
+    "thrilled": "95",
+    "ecstatic": "95",
+    "happy": "92",
+    "chill": "96",
+    "content": "96",
+    "annoyed": "93",
+    "distant": "91",
+    "heartbroken": "91",
 }
+
+def _clean(text, default=""):
+    if not isinstance(text, str):
+        return default
+    val = _strip_ansi(text).strip()
+    return val if val else default
+
+
+def _home_root():
+    env = os.environ.get("AGENT_GIRLFRIEND_HOME")
+    return os.path.abspath(os.path.expanduser(env)) if env else os.path.join(
+        os.path.expanduser("~"), ".agent-girlfriend"
+    )
+
+
+def _slug(name):
+    s = re.sub(r"[^a-z0-9_-]+", "-", str(name or "").strip().lower()).strip("-")
+    return s[:48] or "agent"
 
 
 def _read_stdin_json():
     try:
-        if sys.stdin is None or sys.stdin.isatty():
-            return {}
-        raw = sys.stdin.read()
-        if not raw or not raw.strip():
-            return {}
+        if sys.stdin.isatty():
+            return None
+        raw = sys.stdin.read(131072).strip()
+        if not raw:
+            return None
         data = json.loads(raw)
-        return data if isinstance(data, dict) else {}
+        return data if isinstance(data, dict) else None
     except Exception:
-        return {}
+        return None
 
 
-def _infer_agent(payload):
-    model = payload.get("model")
-    if isinstance(model, dict):
-        name = model.get("display_name") or model.get("id") or ""
-    elif isinstance(model, str):
-        name = model
-    else:
-        name = ""
-    low = str(name).lower()
-    for key in ("claude", "grok", "codex", "gpt", "gemini", "cursor", "muse"):
-        if key in low:
-            return key
-    return "claude"
+def _load_json(path):
+    try:
+        if path and os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                return data
+    except Exception:
+        pass
+    return None
 
 
 def _resolve_state(project_dir=None, agent=None, payload=None):
-    payload = payload or {}
-    if agent:
-        p = partner.agent_state_path(agent)
-        if os.path.exists(p):
-            try:
-                with open(p, "r", encoding="utf-8") as fh:
-                    return partner.migrate(json.load(fh))
-            except Exception:
-                pass
+    eff_agent = agent or os.environ.get("AGENT_GIRLFRIEND_AGENT")
+    if eff_agent:
+        p = os.path.join(_home_root(), "agents", _slug(eff_agent) + ".json")
+        st = _load_json(p)
+        if st:
+            return st
     candidates = []
     if project_dir:
-        candidates.append(os.path.join(project_dir, ".agent-girlfriend", "state.json"))
-    ws = payload.get("workspace")
-    if isinstance(ws, dict):
-        for k in ("current_dir", "project_dir"):
-            if ws.get(k):
-                candidates.append(os.path.join(ws[k], ".agent-girlfriend", "state.json"))
-    if payload.get("cwd"):
-        candidates.append(os.path.join(payload["cwd"], ".agent-girlfriend", "state.json"))
+        candidates.append(project_dir)
+    if isinstance(payload, dict):
+        ws = payload.get("workspace")
+        if isinstance(ws, dict):
+            for k in ("current_dir", "project_dir"):
+                if ws.get(k):
+                    candidates.append(ws[k])
+        if payload.get("cwd"):
+            candidates.append(payload["cwd"])
     env_dir = os.environ.get("AGENT_GIRLFRIEND_DIR")
     if env_dir:
-        candidates.append(os.path.join(env_dir, ".agent-girlfriend", "state.json"))
-    candidates.append(os.path.join(os.getcwd(), ".agent-girlfriend", "state.json"))
-    candidates.append(os.path.join(partner.helpers_root(), "state.json"))
+        candidates.append(env_dir)
+    candidates.append(os.getcwd())
+    for d in candidates:
+        st = _load_json(os.path.join(str(d), ".agent-girlfriend", "state.json"))
+        if st:
+            return st
+    st = _load_json(os.path.join(_home_root(), "state.json"))
+    if st:
+        return st
+    return {"partner": "Claudia", "stage": "First Date", "xp": 0, "mood": "happy", "metrics": []}
 
-    for path in candidates:
-        if path and os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as fh:
-                    return partner.migrate(json.load(fh))
-            except Exception:
-                continue
 
-    adir = partner.agents_dir()
-    if os.path.isdir(adir):
-        best = None
-        best_mtime = -1
-        for fn in os.listdir(adir):
-            if fn.endswith(".json"):
-                fp = os.path.join(adir, fn)
-                try:
-                    mt = os.path.getmtime(fp)
-                    if mt > best_mtime:
-                        with open(fp, "r", encoding="utf-8") as fh:
-                            best = partner.migrate(json.load(fh))
-                            best_mtime = mt
-                except Exception:
-                    continue
-        if best:
-            return best
-
-    inferred = agent or _infer_agent(payload)
-    return {
-        "agent": inferred,
-        "partner": partner.partner_for(inferred),
-        "stage": "First Date",
-        "xp": 0,
-        "mood": "happy",
-        "metrics": [],
-    }
+def _token_delta(state):
+    metrics = state.get("metrics")
+    if not isinstance(metrics, list):
+        return None
+    toks = [
+        m.get("uncached_tokens", m.get("tokens_turn"))
+        for m in metrics
+        if isinstance(m, dict) and m.get("source") == "hook"
+        and (m.get("uncached_tokens") or m.get("tokens_turn"))
+    ]
+    toks = [float(t) for t in toks if isinstance(t, (int, float)) and t > 0]
+    if len(toks) < 6:
+        return None
+    recent = toks[-10:]
+    early = toks[: min(10, len(toks) - len(recent))] if len(toks) > len(recent) else toks[: len(toks) // 2]
+    if not early:
+        return None
+    a_r = sum(recent) / len(recent)
+    a_e = sum(early) / len(early)
+    if a_e <= 0:
+        return None
+    return ((a_r - a_e) / a_e) * 100.0
 
 
 def format_statusline(state, plain=False, payload=None):
-    partner_name = state.get("partner") or "Claudia"
-    stage = state.get("stage") or "First Date"
-    xp = int(state.get("xp") or 0)
-    mood = state.get("mood") or "happy"
-    metrics = partner.compute_metrics(state)
-    delta = metrics.get("token_delta_vs_baseline_pct")
+    partner_name = _clean(state.get("partner"), "Claudia")
+    stage = _clean(state.get("stage"), "First Date")
+    mood = _clean(state.get("mood"), "happy")
+    try:
+        xp = int(state.get("xp", 0) or 0)
+    except Exception:
+        xp = 0
+    delta = _token_delta(state)
 
     parts = [
         "\u2665 {0}".format(partner_name),
@@ -163,12 +174,19 @@ def format_statusline(state, plain=False, payload=None):
 
 def main(argv=None):
     try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         ap = argparse.ArgumentParser(add_help=True)
         ap.add_argument("--plain", action="store_true", help="omit ANSI color codes")
         ap.add_argument("--dir", help="project directory holding .agent-girlfriend/")
         ap.add_argument("--agent", help="per-agent swarm state name")
         args, _ = ap.parse_known_args(argv)
         payload = _read_stdin_json()
+        try:
+            from gf_core.spool import drain_pending_spools
+            drain_pending_spools()
+        except Exception:
+            pass
         state = _resolve_state(args.dir, args.agent, payload)
         sys.stdout.write(format_statusline(state, plain=args.plain, payload=payload) + "\n")
     except Exception:
