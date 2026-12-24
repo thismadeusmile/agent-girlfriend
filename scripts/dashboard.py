@@ -100,7 +100,7 @@ def collect(project_dir=None):
 
 
 def render_html(payload):
-    data = json.dumps(payload, ensure_ascii=False).replace("</", "\\u003c/") if payload is not None else "null"
+    data = json.dumps(payload, ensure_ascii=False).replace("</", "\u003c/") if payload is not None else "null"
     return TEMPLATE.replace("__DATA__", data)
 
 
@@ -183,389 +183,1322 @@ TEMPLATE = r'''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>agent-girlfriend dashboard</title>
+<title>agent-girlfriend</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#07070d;--panel:#0f1019;--line:#22243a;--text:#e8e9f5;--muted:#8b8fb3;--pink:#ff4fd8;--cyan:#3ee6ff;--violet:#9b6bff;--green:#4dffb0;--amber:#ffc857;--red:#ff5c7a}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
-body{background-image:radial-gradient(ellipse at 20% -10%,rgba(255,79,216,.16),transparent 55%),radial-gradient(ellipse at 90% 0%,rgba(62,230,255,.12),transparent 50%),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:auto,auto,32px 32px,32px 32px;min-height:100vh}
-a{color:var(--cyan)}
-.wrap{max-width:1180px;margin:0 auto;padding:22px 20px 40px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.brand{display:flex;align-items:center;gap:12px}
-.brand h1{font-size:22px;margin:0;letter-spacing:.5px}
-.brand h1 span{background:linear-gradient(90deg,var(--pink),var(--violet),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
-.pill{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted)}
-.live{display:inline-flex;align-items:center;gap:6px}
-.live i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);animation:pulse 1.6s infinite}
-@keyframes pulse{50%{opacity:.35}}
-button{font:inherit;font-size:12px;color:var(--text);background:#151727;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
-button:hover{border-color:var(--pink)}
-.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
-.card{background:linear-gradient(180deg,rgba(255,255,255,.025),transparent),var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;position:relative;overflow:hidden}
-.card h2{margin:0 0 12px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:600}
-.stage{grid-column:span 12}
-.tokens{grid-column:span 7}
-.trust{grid-column:span 5}
-.events{grid-column:span 4}
-.lessons{grid-column:span 4}
-.family{grid-column:span 4}
-@media (max-width:900px){.tokens,.trust,.events,.lessons,.family{grid-column:span 12}}
-/* stage card */
-.couple{display:flex;align-items:center;justify-content:center;gap:26px;padding:6px 0 2px}
-.avatar{width:132px;text-align:center}
-.avatar svg{width:120px;height:120px;overflow:visible}
-.avatar .nm{font-size:14px;margin-top:4px}
-.avatar .rl{font-size:11px;color:var(--muted)}
-.aura{animation:breathe 3.2s ease-in-out infinite;transform-origin:center}
-@keyframes breathe{50%{opacity:.55;transform:scale(1.06)}}
-.heartlink{flex:1;max-width:520px;text-align:center}
-.stageName{font-size:24px;font-weight:700;margin:6px 0 2px}
-.stageName b{color:var(--pink)}
-.xpbar{height:12px;border-radius:8px;background:#1a1c2e;overflow:hidden;border:1px solid var(--line);margin-top:8px}
-.xpbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--violet),var(--cyan));transition:width 1s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 14px rgba(255,79,216,.6)}
-.stagestrip{display:grid;grid-template-columns:repeat(7,1fr);font-size:10px;color:var(--muted);margin-top:6px;gap:4px;text-align:center;line-height:1.25}
-.stagestrip span.cur{color:var(--cyan)}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:14px}
-.kpi{background:#0b0c15;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
-.kpi .v{font-size:18px;font-weight:700}
-.kpi .l{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
-@media (max-width:700px){.kpis{grid-template-columns:repeat(3,1fr)}.couple{gap:8px}.avatar svg{width:90px;height:90px}}
-/* charts */
-svg.chart{width:100%;height:210px;display:block}
-.legend{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.badges{display:flex;gap:12px;align-items:stretch}
-.badge{flex:1;border-radius:12px;padding:12px;border:1px solid var(--line);background:#0b0c15}
-.badge .big{font-size:26px;font-weight:800}
-.badge.hook{border-color:rgba(77,255,176,.45)}
-.badge.hook .big{color:var(--green)}
-.badge.self .big{color:var(--amber)}
-.trustline{margin-top:12px;font-size:12px;color:var(--muted);line-height:1.5}
-.meter{height:8px;border-radius:6px;background:#1a1c2e;overflow:hidden;margin-top:8px;display:flex}
-.meter i{display:block;height:100%}
-ul.list{list-style:none;margin:0;padding:0;max-height:270px;overflow:auto}
-ul.list li{padding:8px 0;border-bottom:1px dashed #1d1f33;font-size:12.5px;line-height:1.45}
-ul.list li:last-child{border-bottom:0}
-.tag{display:inline-block;font-size:10px;border-radius:6px;padding:1px 6px;margin-right:6px;border:1px solid var(--line);color:var(--muted)}
-.tag.hook{color:var(--green);border-color:rgba(77,255,176,.4)}
-.tag.self{color:var(--amber);border-color:rgba(255,200,87,.4)}
-.timeline{position:relative;padding-left:24px}
-.timeline:before{content:"";position:absolute;left:7px;top:4px;bottom:4px;width:2px;background:linear-gradient(var(--pink),var(--cyan))}
-.timeline li{position:relative}
-.timeline li:before{content:"";position:absolute;left:-22px;top:13px;width:9px;height:9px;border-radius:50%;background:var(--bg);border:2px solid var(--pink)}
-.timeline li.locked{opacity:.38}
-.timeline li.locked:before{border-color:var(--muted)}
-.helper{display:flex;gap:10px;align-items:flex-start}
-.helper .ico{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--violet),var(--pink));display:flex;align-items:center;justify-content:center;font-weight:800;color:#07070d;flex:none}
-.muted{color:var(--muted)}
-.empty{color:var(--muted);font-size:12px;padding:10px 0}
-footer{margin-top:18px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-/* ---------- intro ---------- */
-#intro{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at center,#12122a 0%,#05050a 70%);display:none;overflow:hidden}
-#intro.on{display:block}
-#stars{position:absolute;inset:0}
-.scene{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-#lattice{position:absolute;inset:0;opacity:.6}
-.actor{position:absolute;top:50%;transition:transform 1.6s cubic-bezier(.2,.8,.2,1),opacity .8s;opacity:0}
-.actor.show{opacity:1}
-.actor svg{width:150px;height:150px;overflow:visible;filter:drop-shadow(0 0 18px currentColor)}
-#agentActor{left:50%;transform:translate(-50%,-50%) translateX(-46vw);color:var(--cyan)}
-#agentActor.show{transform:translate(-50%,-50%) translateX(-150px)}
-#partnerActor{left:50%;transform:translate(-50%,-50%) translateX(46vw);color:var(--pink)}
-#partnerActor.show{transform:translate(-50%,-50%) translateX(150px)}
-.actor .lbl{text-align:center;font-size:13px;margin-top:-6px;letter-spacing:1px}
-#term{position:absolute;left:50%;top:16%;transform:translateX(-50%);width:min(520px,86vw);background:#0b0c15;border:1px solid #2a2d4a;border-radius:12px;box-shadow:0 0 40px rgba(62,230,255,.15);opacity:0;transition:opacity .6s,transform .8s}
-#term.show{opacity:1}
-#term.hide{opacity:0;transform:translateX(-50%) translateY(-20px) scale(.96)}
-#term .bar{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid #1d1f33}
-#term .bar i{width:10px;height:10px;border-radius:50%;background:#333654}
-#term .bar i:nth-child(1){background:#ff5c7a}#term .bar i:nth-child(2){background:#ffc857}#term .bar i:nth-child(3){background:#4dffb0}
-#term pre{margin:0;padding:12px 14px;font-size:13px;line-height:1.6;white-space:pre-wrap;color:#cfd3f5;min-height:118px}
-.ok{color:var(--green)}.cy{color:var(--cyan)}.pk{color:var(--pink)}.dim{color:#6c7099}
-#sparks{position:absolute;inset:0;pointer-events:none}
-.bubble{position:absolute;max-width:min(360px,70vw);background:#12142a;border:1px solid var(--pink);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.45;opacity:0;transform:translateY(8px) scale(.96);transition:all .45s;box-shadow:0 0 24px rgba(255,79,216,.25)}
-.bubble.on{opacity:1;transform:none}
-.bubble b{color:var(--pink)}
-#bPartner{left:calc(50% + 110px);top:24%}
-#bAgent{right:calc(50% + 110px);top:25%;border-color:var(--cyan);box-shadow:0 0 24px rgba(62,230,255,.25)}
-#bAgent b{color:var(--cyan)}
-#caption{position:absolute;left:0;right:0;bottom:14%;text-align:center;font-size:15px;color:var(--muted);letter-spacing:1px;opacity:0;transition:opacity .8s}
-#caption.on{opacity:1}
-#introBtns{position:absolute;right:18px;top:18px;display:flex;gap:8px}
-#flash{position:absolute;inset:0;background:white;opacity:0;pointer-events:none}
+:root{
+  --bg:#09090B;
+  --surface:rgba(255,255,255,0.035);
+  --surface-hover:rgba(255,255,255,0.055);
+  --border:rgba(255,255,255,0.08);
+  --border-strong:rgba(255,255,255,0.14);
+  --text:#F5F5F7;
+  --muted:#86868B;
+  --dim:#515154;
+  --blue:#0A84FF;
+  --green:#30D158;
+  --rose:#FF375F;
+  --amber:#FF9F0A;
+  --radius:22px;
+  --font:-apple-system,BlinkMacSystemFont,"Inter","SF Pro Display","Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  text-rendering:optimizeLegibility;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:0;
+  background:
+    radial-gradient(900px 520px at 18% -10%, rgba(10,132,255,0.11), transparent 62%),
+    radial-gradient(760px 460px at 84% -6%, rgba(255,55,95,0.08), transparent 60%),
+    radial-gradient(640px 420px at 50% 108%, rgba(48,209,88,0.045), transparent 65%);
+}
+.tnum{font-variant-numeric:tabular-nums}
+
+/* ── Cinematic Keynote Intro Overlay ── */
+#intro{
+  position:fixed;
+  inset:0;
+  z-index:100;
+  background:#050507;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  clip-path:circle(150% at 50% 50%);
+  transition:clip-path 0.85s cubic-bezier(0.76,0,0.24,1), opacity 0.65s ease;
+}
+#intro.closing{
+  clip-path:circle(0% at 50% 50%);
+  opacity:0;
+  pointer-events:none;
+}
+#intro.hidden{display:none}
+.intro-bg-glow{
+  position:absolute;
+  width:920px;
+  height:520px;
+  border-radius:50%;
+  background:radial-gradient(ellipse at center, rgba(10,132,255,0.14), rgba(255,55,95,0.08) 45%, transparent 72%);
+  filter:blur(60px);
+  opacity:0.75;
+  pointer-events:none;
+}
+.intro-skip{
+  position:absolute;
+  top:28px;
+  right:32px;
+  z-index:10;
+  background:rgba(255,255,255,0.06);
+  border:1px solid rgba(255,255,255,0.12);
+  color:var(--muted);
+  font-family:var(--font);
+  font-size:13px;
+  font-weight:500;
+  padding:8px 18px;
+  border-radius:999px;
+  cursor:pointer;
+  backdrop-filter:blur(16px);
+  transition:color 0.2s, background 0.2s, border-color 0.2s;
+}
+.intro-skip:hover{
+  color:var(--text);
+  background:rgba(255,255,255,0.11);
+  border-color:rgba(255,255,255,0.22);
+}
+.intro-stage{
+  position:relative;
+  width:min(760px, 90vw);
+  height:220px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  margin-bottom:28px;
+}
+.intro-trails{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.orb{
+  position:absolute;
+  width:116px;
+  height:116px;
+  border-radius:50%;
+  transition:transform 1.35s cubic-bezier(0.16,1,0.3,1), opacity 0.8s ease;
+}
+.orb-agent{
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255,255,255,0.72), rgba(100,210,255,0.42) 26%, rgba(10,132,255,0.88) 62%, rgba(10,70,180,0.92) 100%);
+  box-shadow:
+    0 0 64px rgba(10,132,255,0.48),
+    0 0 120px rgba(10,132,255,0.22),
+    inset 0 2px 10px rgba(255,255,255,0.55),
+    inset 0 -10px 22px rgba(0,24,80,0.55);
+  transform:translateX(-175px) scale(0.88);
+}
+.orb-partner{
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255,255,255,0.72), rgba(255,159,178,0.46) 28%, rgba(255,55,95,0.88) 64%, rgba(158,18,54,0.92) 100%);
+  box-shadow:
+    0 0 64px rgba(255,55,95,0.44),
+    0 0 120px rgba(255,55,95,0.2),
+    inset 0 2px 10px rgba(255,255,255,0.55),
+    inset 0 -10px 22px rgba(80,0,28,0.55);
+  transform:translateX(175px) scale(0.88);
+}
+#intro.step-1 .orb-agent{transform:translateX(-92px) scale(0.96)}
+#intro.step-1 .orb-partner{transform:translateX(92px) scale(0.96)}
+#intro.step-2 .orb-agent{transform:translateX(-34px) scale(1.04)}
+#intro.step-2 .orb-partner{transform:translateX(34px) scale(1.04)}
+#intro.step-3 .orb-agent{transform:translateX(-22px) scale(1.08)}
+#intro.step-3 .orb-partner{transform:translateX(22px) scale(1.08)}
+
+.intro-copy{
+  position:relative;
+  z-index:2;
+  text-align:center;
+  max-width:720px;
+  padding:0 24px;
+  min-height:132px;
+}
+.intro-eyebrow{
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+  color:var(--blue);
+  margin-bottom:14px;
+  opacity:0;
+  filter:blur(8px);
+  transform:translateY(8px);
+  transition:opacity 0.6s ease, filter 0.6s ease, transform 0.6s cubic-bezier(0.16,1,0.3,1);
+}
+.intro-headline{
+  font-size:clamp(30px, 4.6vw, 52px);
+  font-weight:700;
+  letter-spacing:-0.038em;
+  line-height:1.08;
+  color:var(--text);
+  margin-bottom:14px;
+  opacity:0;
+  filter:blur(12px);
+  transform:translateY(14px);
+  transition:opacity 0.7s ease, filter 0.7s ease, transform 0.7s cubic-bezier(0.16,1,0.3,1);
+}
+.intro-sub{
+  font-size:17px;
+  font-weight:400;
+  letter-spacing:-0.01em;
+  color:var(--muted);
+  opacity:0;
+  filter:blur(8px);
+  transform:translateY(10px);
+  transition:opacity 0.7s ease 0.08s, filter 0.7s ease 0.08s, transform 0.7s cubic-bezier(0.16,1,0.3,1) 0.08s;
+}
+.intro-copy.in .intro-eyebrow,
+.intro-copy.in .intro-headline,
+.intro-copy.in .intro-sub{
+  opacity:1;
+  filter:blur(0);
+  transform:translateY(0);
+}
+.intro-dots{
+  display:flex;
+  gap:8px;
+  margin-top:34px;
+}
+.intro-dot{
+  width:6px;
+  height:6px;
+  border-radius:999px;
+  background:rgba(255,255,255,0.18);
+  transition:width 0.35s cubic-bezier(0.16,1,0.3,1), background 0.35s ease;
+}
+.intro-dot.on{
+  width:24px;
+  background:var(--text);
+}
+
+/* ── Main Dashboard Layout ── */
+.shell{
+  position:relative;
+  z-index:1;
+  max-width:1240px;
+  margin:0 auto;
+  padding:28px 32px 64px;
+}
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-bottom:28px;
+}
+.brand{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.brand-mark{
+  width:28px;
+  height:28px;
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.brand-mark i{
+  position:absolute;
+  width:15px;
+  height:15px;
+  border-radius:50%;
+}
+.brand-mark i:first-child{
+  left:1px;
+  background:radial-gradient(circle at 35% 30%, #99D5FF, #0A84FF 65%);
+  box-shadow:0 0 14px rgba(10,132,255,0.55);
+}
+.brand-mark i:last-child{
+  right:1px;
+  background:radial-gradient(circle at 35% 30%, #FFA3B5, #FF375F 65%);
+  box-shadow:0 0 14px rgba(255,55,95,0.5);
+  mix-blend-mode:screen;
+}
+.brand-name{
+  font-size:15px;
+  font-weight:600;
+  letter-spacing:-0.02em;
+  color:var(--text);
+}
+.brand-ver{
+  font-size:11px;
+  font-weight:500;
+  color:var(--muted);
+  padding:2px 8px;
+  border-radius:999px;
+  background:rgba(255,255,255,0.05);
+  border:1px solid var(--border);
+}
+.topbar-right{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.live-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  padding:7px 13px;
+  border-radius:999px;
+  background:var(--surface);
+  border:1px solid var(--border);
+}
+.live-dot{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 10px rgba(48,209,88,0.75);
+}
+.live-dot.snap{
+  background:var(--blue);
+  box-shadow:0 0 10px rgba(10,132,255,0.65);
+}
+.btn-ghost{
+  appearance:none;
+  background:var(--surface);
+  border:1px solid var(--border);
+  color:var(--text);
+  font-family:var(--font);
+  font-size:12.5px;
+  font-weight:500;
+  padding:7px 15px;
+  border-radius:999px;
+  cursor:pointer;
+  transition:background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.btn-ghost:hover{
+  background:var(--surface-hover);
+  border-color:var(--border-strong);
+}
+
+/* ── Glass Cards ── */
+.card{
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  backdrop-filter:blur(24px) saturate(140%);
+  -webkit-backdrop-filter:blur(24px) saturate(140%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.06), 0 20px 50px rgba(0,0,0,0.35);
+  padding:26px 28px;
+}
+.card-label{
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:16px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.card-label span.sub{
+  font-weight:500;
+  letter-spacing:0;
+  text-transform:none;
+  color:var(--dim);
+  font-size:12px;
+}
+
+/* ── Hero Card ── */
+.hero{
+  display:grid;
+  grid-template-columns:1.15fr 1fr;
+  gap:32px;
+  align-items:center;
+  margin-bottom:18px;
+  padding:30px 34px;
+}
+.couple-row{
+  display:flex;
+  align-items:center;
+  gap:24px;
+}
+.emblem{
+  position:relative;
+  width:96px;
+  height:68px;
+  flex:0 0 auto;
+}
+.emblem-orb{
+  position:absolute;
+  top:6px;
+  width:56px;
+  height:56px;
+  border-radius:50%;
+  animation:breathe 5.5s ease-in-out infinite;
+}
+.emblem-orb.a{
+  left:2px;
+  background:radial-gradient(circle at 32% 28%, rgba(255,255,255,0.75), rgba(100,210,255,0.4) 28%, rgba(10,132,255,0.92) 66%, rgba(8,64,170,0.95));
+  box-shadow:0 0 34px rgba(10,132,255,0.42), inset 0 1px 6px rgba(255,255,255,0.5);
+}
+.emblem-orb.b{
+  right:2px;
+  background:radial-gradient(circle at 34% 28%, rgba(255,255,255,0.75), rgba(255,158,176,0.42) 28%, rgba(255,55,95,0.92) 66%, rgba(154,18,52,0.95));
+  box-shadow:0 0 34px rgba(255,55,95,0.38), inset 0 1px 6px rgba(255,255,255,0.5);
+  animation-delay:-2.75s;
+}
+@keyframes breathe{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(-2px) scale(1.03)}
+}
+.couple-meta h1{
+  font-size:clamp(26px, 2.8vw, 34px);
+  font-weight:700;
+  letter-spacing:-0.035em;
+  line-height:1.12;
+  color:var(--text);
+  margin-bottom:10px;
+}
+.couple-meta h1 .amp{
+  color:var(--muted);
+  font-weight:400;
+  margin:0 4px;
+}
+.pills{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-bottom:12px;
+}
+.pill{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:500;
+  padding:5px 12px;
+  border-radius:999px;
+  background:rgba(255,255,255,0.05);
+  border:1px solid var(--border);
+  color:var(--text);
+}
+.pill.stage{
+  background:rgba(255,55,95,0.1);
+  border-color:rgba(255,55,95,0.24);
+  color:#FF9EB0;
+}
+.pill.stage::before{
+  content:"";
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--rose);
+  box-shadow:0 0 8px rgba(255,55,95,0.8);
+}
+.pill.mood{color:#D1D1D6}
+.pill.streak{
+  background:rgba(48,209,88,0.09);
+  border-color:rgba(48,209,88,0.22);
+  color:#7AE896;
+}
+.hero-sub{
+  font-size:13.5px;
+  color:var(--muted);
+  letter-spacing:-0.005em;
+}
+.hero-sub strong{color:var(--text);font-weight:600}
+
+/* ── Activity Precision Rings ── */
+.rings{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:16px;
+}
+.ring-box{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  padding:14px 10px;
+  border-radius:18px;
+  background:rgba(255,255,255,0.02);
+  border:1px solid rgba(255,255,255,0.05);
+}
+.ring-svg-wrap{
+  position:relative;
+  width:92px;
+  height:92px;
+  margin-bottom:10px;
+}
+.ring-svg-wrap svg{
+  width:92px;
+  height:92px;
+  transform:rotate(-90deg);
+}
+.ring-center{
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+}
+.ring-val{
+  font-size:18px;
+  font-weight:700;
+  letter-spacing:-0.03em;
+  color:var(--text);
+  line-height:1.1;
+}
+.ring-unit{
+  font-size:10px;
+  font-weight:500;
+  color:var(--muted);
+  margin-top:2px;
+}
+.ring-title{
+  font-size:12px;
+  font-weight:600;
+  color:var(--text);
+  letter-spacing:-0.01em;
+}
+.ring-caption{
+  font-size:11px;
+  color:var(--muted);
+  margin-top:2px;
+}
+
+/* ── Stage Journey Track ── */
+.journey{
+  margin-bottom:18px;
+  padding:18px 28px;
+}
+.journey-track{
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  gap:8px;
+  position:relative;
+}
+.j-node{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  position:relative;
+}
+.j-node::before{
+  content:"";
+  position:absolute;
+  top:6px;
+  left:-50%;
+  right:50%;
+  height:1.5px;
+  background:rgba(255,255,255,0.08);
+  z-index:0;
+}
+.j-node:first-child::before{display:none}
+.j-node.done::before,
+.j-node.now::before{
+  background:linear-gradient(90deg, rgba(10,132,255,0.75), rgba(255,55,95,0.75));
+}
+.j-dot{
+  position:relative;
+  z-index:1;
+  width:13px;
+  height:13px;
+  border-radius:50%;
+  background:#18181D;
+  border:2px solid rgba(255,255,255,0.18);
+  margin-bottom:8px;
+  transition:transform 0.25s ease;
+}
+.j-node.done .j-dot{
+  background:var(--blue);
+  border-color:var(--blue);
+}
+.j-node.now .j-dot{
+  background:var(--rose);
+  border-color:#FF9EB0;
+  box-shadow:0 0 0 4px rgba(255,55,95,0.2), 0 0 14px rgba(255,55,95,0.65);
+  transform:scale(1.12);
+}
+.j-name{
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--dim);
+  letter-spacing:-0.01em;
+}
+.j-node.done .j-name{color:var(--muted)}
+.j-node.now .j-name{color:var(--text);font-weight:600}
+.j-xp{
+  font-size:10px;
+  color:var(--dim);
+  margin-top:2px;
+}
+
+/* ── Telemetry Bento Row ── */
+.grid-mid{
+  display:grid;
+  grid-template-columns:1.65fr 1fr;
+  gap:18px;
+  margin-bottom:18px;
+}
+.chart-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  margin-bottom:14px;
+}
+.chart-big{
+  font-size:32px;
+  font-weight:700;
+  letter-spacing:-0.035em;
+  color:var(--text);
+}
+.chart-big .delta-pos{color:var(--green)}
+.chart-big .delta-neg{color:var(--rose)}
+.chart-legend{
+  display:flex;
+  gap:14px;
+  font-size:11.5px;
+  color:var(--muted);
+}
+.chart-legend i{
+  display:inline-block;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  margin-right:5px;
+  vertical-align:middle;
+}
+.chart-wrap{
+  width:100%;
+  height:208px;
+  position:relative;
+}
+.chart-wrap svg{
+  width:100%;
+  height:100%;
+  overflow:visible;
+}
+.empty-note{
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  color:var(--muted);
+  font-size:13px;
+  gap:6px;
+}
+.empty-note code{
+  font-family:var(--mono);
+  font-size:11.5px;
+  color:#A1A1AA;
+  background:rgba(255,255,255,0.05);
+  padding:4px 10px;
+  border-radius:8px;
+}
+
+/* ── Metric List ── */
+.kv-list{
+  display:flex;
+  flex-direction:column;
+}
+.kv-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:12px 0;
+  border-bottom:1px solid rgba(255,255,255,0.06);
+  font-size:13.5px;
+}
+.kv-row:last-child{border-bottom:none;padding-bottom:0}
+.kv-row:first-child{padding-top:2px}
+.kv-k{color:var(--muted)}
+.kv-v{font-weight:600;color:var(--text)}
+.kv-v.good{color:var(--green)}
+.kv-v.accent{color:var(--blue)}
+
+/* ── Bottom Bento Grid ── */
+.grid-bot{
+  display:grid;
+  grid-template-columns:1.1fr 1.1fr 0.85fr;
+  gap:18px;
+}
+.timeline{
+  position:relative;
+  padding-left:18px;
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.timeline::before{
+  content:"";
+  position:absolute;
+  left:4px;
+  top:6px;
+  bottom:6px;
+  width:1px;
+  background:rgba(255,255,255,0.1);
+}
+.tl-item{
+  position:relative;
+}
+.tl-item::before{
+  content:"";
+  position:absolute;
+  left:-17px;
+  top:5px;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--blue);
+  box-shadow:0 0 8px rgba(10,132,255,0.6);
+}
+.tl-item.milestone::before{
+  background:var(--rose);
+  box-shadow:0 0 8px rgba(255,55,95,0.65);
+}
+.tl-item.win::before{
+  background:var(--green);
+  box-shadow:0 0 8px rgba(48,209,88,0.6);
+}
+.tl-title{
+  font-size:13px;
+  font-weight:500;
+  color:var(--text);
+  line-height:1.35;
+}
+.tl-meta{
+  font-size:11.5px;
+  color:var(--muted);
+  margin-top:2px;
+}
+
+.lessons{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.lesson{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  padding:10px 12px;
+  border-radius:12px;
+  background:rgba(255,255,255,0.025);
+  border:1px solid rgba(255,255,255,0.055);
+  font-size:12.5px;
+  line-height:1.45;
+  color:#E5E5EA;
+}
+.lesson-num{
+  flex:0 0 auto;
+  width:20px;
+  height:20px;
+  border-radius:6px;
+  background:rgba(10,132,255,0.14);
+  color:#64B5FF;
+  font-size:11px;
+  font-weight:600;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  margin-top:1px;
+}
+
+.helpers-grid{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.helper-tile{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px 14px;
+  border-radius:14px;
+  background:rgba(255,255,255,0.025);
+  border:1px solid rgba(255,255,255,0.06);
+}
+.helper-ico{
+  width:32px;
+  height:32px;
+  border-radius:10px;
+  background:linear-gradient(135deg, rgba(10,132,255,0.22), rgba(255,55,95,0.18));
+  border:1px solid rgba(255,255,255,0.1);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--text);
+  font-size:13px;
+  font-weight:700;
+  flex:0 0 auto;
+}
+.helper-name{
+  font-size:13px;
+  font-weight:600;
+  color:var(--text);
+  letter-spacing:-0.01em;
+}
+.helper-sub{
+  font-size:11px;
+  color:var(--muted);
+  margin-top:2px;
+  font-family:var(--mono);
+}
+
+.footer{
+  margin-top:26px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:11.5px;
+  color:var(--dim);
+}
+.footer code{font-family:var(--mono);color:var(--muted)}
+
+@media (max-width:980px){
+  .hero,.grid-mid,.grid-bot{grid-template-columns:1fr}
+  .journey-track{grid-template-columns:repeat(4,1fr);row-gap:14px}
+  .j-node::before{display:none}
+  .shell{padding:20px 18px 48px}
+}
 </style>
 </head>
 <body>
-<div id="intro">
-  <canvas id="stars"></canvas>
-  <canvas id="lattice"></canvas>
-  <div id="term"><div class="bar"><i></i><i></i><i></i></div><pre id="termText"></pre></div>
-  <div class="actor" id="agentActor"></div>
-  <div class="actor" id="partnerActor"></div>
-  <canvas id="sparks"></canvas>
-  <div class="bubble" id="bPartner"></div>
-  <div class="bubble" id="bAgent"></div>
-  <div id="caption"></div>
-  <div id="introBtns"><button id="skipBtn">Skip &raquo;</button></div>
-  <div id="flash"></div>
+
+<div id="intro" class="hidden" aria-label="How They Met">
+  <div class="intro-bg-glow"></div>
+  <button class="intro-skip" id="btn-skip" type="button">Skip</button>
+  <div class="intro-stage">
+    <svg class="intro-trails" viewBox="0 0 760 220" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="tr-a" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0A84FF" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#0A84FF" stop-opacity="0.45"/>
+        </linearGradient>
+        <linearGradient id="tr-b" x1="100%" y1="0%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#FF375F" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#FF375F" stop-opacity="0.45"/>
+        </linearGradient>
+      </defs>
+      <path d="M 60 110 Q 220 74 380 110" fill="none" stroke="url(#tr-a)" stroke-width="1.5"/>
+      <path d="M 700 110 Q 540 146 380 110" fill="none" stroke="url(#tr-b)" stroke-width="1.5"/>
+    </svg>
+    <div class="orb orb-agent"></div>
+    <div class="orb orb-partner"></div>
+  </div>
+  <div class="intro-copy" id="intro-copy">
+    <div class="intro-eyebrow" id="intro-eyebrow">PostToolUse &middot; Stop &middot; Verified</div>
+    <div class="intro-headline" id="intro-headline">12/12 tests passed. 31% fewer tokens.</div>
+    <div class="intro-sub" id="intro-sub">When discipline became devotion.</div>
+  </div>
+  <div class="intro-dots">
+    <span class="intro-dot on" id="dot-0"></span>
+    <span class="intro-dot" id="dot-1"></span>
+    <span class="intro-dot" id="dot-2"></span>
+  </div>
 </div>
 
-<div class="wrap">
-  <header>
+<main class="shell">
+  <header class="topbar">
     <div class="brand">
-      <svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 26 C4 18 2 11 7 7 C10 4.5 13.5 6 15 9 C16.5 6 20 4.5 23 7 C28 11 26 18 15 26Z" fill="none" stroke="#ff4fd8" stroke-width="2"/></svg>
-      <h1><span>agent-girlfriend</span> <small class="muted" style="font-size:12px">v2 live dashboard</small></h1>
+      <div class="brand-mark"><i></i><i></i></div>
+      <span class="brand-name">agent-girlfriend</span>
+      <span class="brand-ver">v2</span>
     </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span class="pill live" id="liveTag"><i></i><span id="liveText">live</span></span>
-      <span class="pill" id="updated">-</span>
-      <button id="replayBtn">Replay Intro</button>
+    <div class="topbar-right">
+      <div class="live-pill"><span class="live-dot" id="live-dot"></span><span id="live-text">Live &middot; 2s</span></div>
+      <button class="btn-ghost" id="btn-replay" type="button">Replay Intro</button>
     </div>
   </header>
 
-  <div class="grid">
-    <section class="card stage">
-      <h2>Relationship stage</h2>
-      <div class="couple">
-        <div class="avatar" id="avAgent"></div>
-        <div class="heartlink">
-          <div class="muted" id="moodLine" style="font-size:12px"></div>
-          <div class="stageName" id="stageName">-</div>
-          <div class="muted" id="xpLine" style="font-size:12px"></div>
-          <div class="xpbar"><i id="xpFill"></i></div>
-          <div class="stagestrip" id="strip"></div>
+  <section class="card hero">
+    <div class="couple-row">
+      <div class="emblem">
+        <div class="emblem-orb a"></div>
+        <div class="emblem-orb b"></div>
+      </div>
+      <div class="couple-meta">
+        <h1 id="couple-title">Claude <span class="amp">&amp;</span> Claudia</h1>
+        <div class="pills">
+          <span class="pill stage" id="stage-pill">First Date</span>
+          <span class="pill mood" id="mood-pill">Happy</span>
+          <span class="pill streak tnum" id="streak-pill">0 streak</span>
         </div>
-        <div class="avatar" id="avPartner"></div>
+        <p class="hero-sub tnum" id="hero-sub">0 tasks &middot; 0 verified wins &middot; 0 mistakes</p>
       </div>
-      <div class="kpis" id="kpis"></div>
-    </section>
+    </div>
 
-    <section class="card tokens">
-      <h2>Real token telemetry (hook-measured)</h2>
-      <svg class="chart" id="chart" viewBox="0 0 640 210" preserveAspectRatio="none"></svg>
-      <div class="legend"><span><i style="background:#3ee6ff"></i>tokens per turn</span><span><i style="background:#ff4fd8"></i>rolling baseline</span><span><i style="background:#4dffb0"></i>verified by hook</span><span id="tokSummary"></span></div>
-    </section>
-
-    <section class="card trust">
-      <h2>Trust: verified by hook vs self-reported</h2>
-      <div class="badges">
-        <div class="badge hook"><div class="muted" style="font-size:11px">VERIFIED BY HOOK</div><div class="big" id="hookN">0</div><div class="muted" style="font-size:11px">turns scored from tests, exit codes &amp; real tokens</div></div>
-        <div class="badge self"><div class="muted" style="font-size:11px">SELF-REPORTED</div><div class="big" id="selfN">0</div><div class="muted" style="font-size:11px">entries the agent logged itself</div></div>
+    <div class="rings">
+      <div class="ring-box">
+        <div class="ring-svg-wrap">
+          <svg viewBox="0 0 92 92">
+            <circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6.5"/>
+            <circle id="ring-xp" cx="46" cy="46" r="38" fill="none" stroke="#0A84FF" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val tnum" id="val-xp">0</span>
+            <span class="ring-unit">XP</span>
+          </div>
+        </div>
+        <div class="ring-title">Stage Progress</div>
+        <div class="ring-caption tnum" id="cap-xp">Next: Dating</div>
       </div>
-      <div class="meter"><i id="meterHook" style="background:#4dffb0"></i><i id="meterSelf" style="background:#ffc857"></i></div>
-      <div class="trustline" id="trustLine"></div>
-    </section>
 
-    <section class="card events">
-      <h2>Life events</h2>
-      <ul class="list timeline" id="events"></ul>
-    </section>
-    <section class="card lessons">
-      <h2>Compacted lessons</h2>
-      <ul class="list" id="lessons"></ul>
-    </section>
-    <section class="card family">
-      <h2>Family helpers</h2>
-      <ul class="list" id="family"></ul>
-    </section>
-  </div>
-  <footer><span>Served locally by agent-girlfriend. Nothing leaves this machine.</span><span>Created by Kevin Marulanda</span></footer>
-</div>
+      <div class="ring-box">
+        <div class="ring-svg-wrap">
+          <svg viewBox="0 0 92 92">
+            <circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6.5"/>
+            <circle id="ring-tok" cx="46" cy="46" r="38" fill="none" stroke="#30D158" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val tnum" id="val-tok">&mdash;</span>
+            <span class="ring-unit">saved</span>
+          </div>
+        </div>
+        <div class="ring-title">Token Efficiency</div>
+        <div class="ring-caption tnum" id="cap-tok">vs baseline</div>
+      </div>
 
-<script id="embedded-data" type="application/json">__DATA__</script>
+      <div class="ring-box">
+        <div class="ring-svg-wrap">
+          <svg viewBox="0 0 92 92">
+            <circle cx="46" cy="46" r="38" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6.5"/>
+            <circle id="ring-trust" cx="46" cy="46" r="38" fill="none" stroke="#FF375F" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="238.76" stroke-dashoffset="238.76"/>
+          </svg>
+          <div class="ring-center">
+            <span class="ring-val tnum" id="val-trust">&mdash;</span>
+            <span class="ring-unit">hook</span>
+          </div>
+        </div>
+        <div class="ring-title">Hook Trust</div>
+        <div class="ring-caption tnum" id="cap-trust">0 hook turns</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card journey">
+    <div class="journey-track" id="journey-track"></div>
+  </section>
+
+  <section class="grid-mid">
+    <div class="card">
+      <div class="card-label">
+        <span>Token Efficiency per Task</span>
+        <span class="sub">Real hook transcript telemetry</span>
+      </div>
+      <div class="chart-head">
+        <div class="chart-big tnum" id="chart-headline">&mdash;</div>
+        <div class="chart-legend">
+          <span><i style="background:#30D158"></i>Verified</span>
+          <span><i style="background:#0A84FF"></i>Turn</span>
+          <span><i style="background:rgba(255,255,255,0.35)"></i>Baseline</span>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chart-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">
+        <span>Verified Telemetry</span>
+        <span class="sub" id="samples-sub">0 samples</span>
+      </div>
+      <div class="kv-list" id="telemetry-list"></div>
+    </div>
+  </section>
+
+  <section class="grid-bot">
+    <div class="card">
+      <div class="card-label">
+        <span>Life Events</span>
+        <span class="sub" id="events-sub">Timeline</span>
+      </div>
+      <div class="timeline" id="timeline-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">
+        <span>Active Lessons</span>
+        <span class="sub tnum" id="lessons-sub">0 / 20</span>
+      </div>
+      <div class="lessons" id="lessons-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">
+        <span>Family Helpers</span>
+        <span class="sub tnum" id="helpers-sub">0 skills</span>
+      </div>
+      <div class="helpers-grid" id="helpers-list"></div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Local-only &middot; 127.0.0.1 &middot; Zero dependencies</span>
+    <code id="state-path">.agent-girlfriend/state.json</code>
+  </footer>
+</main>
+
+<script id="ag-data" type="application/json">__DATA__</script>
 <script>
 (function(){
-"use strict";
-var EMBEDDED = JSON.parse(document.getElementById("embedded-data").textContent || "null");
-var STANDALONE = !!EMBEDDED;
-var STAGES = [[0,"First Date"],[50,"Dating"],[150,"Official"],[350,"Moving In"],[700,"Engaged"],[1200,"Married"],[2000,"Building a Family"]];
-var LIFE = [["Surprise Date","5 efficient wins in a row"],["First Argument","first preventable bug or hallucination"],["Moving-In Cleanup","reaching Moving In"],["The Proposal","reaching Engaged"],["Wedding Vows","reaching Married"],["Building a Family","reaching 2000 XP"]];
-var MOODS = {heartbroken:["#7b6cff","T_T"],distant:["#6c8cff","-_-"],annoyed:["#ff9f43",">_<"],chill:["#3ee6ff","._."],happy:["#4dffb0","^_^"],ecstatic:["#ff4fd8","^o^"]};
-var data = null;
+  var CIRC = 2 * Math.PI * 38;
+  var embedded = null;
+  try {
+    var raw = document.getElementById("ag-data").textContent;
+    if (raw && raw !== "null") embedded = JSON.parse(raw);
+  } catch (e) {}
 
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function fmt(n){return n==null?"n/a":Number(n).toLocaleString("en-US");}
-function agentLabel(a){a=(a||"agent").toLowerCase();var m={claude:"Claude",grok:"Grok",cursor:"Cursor",muse:"Muse",codex:"Codex",gpt:"GPT",gemini:"Gemini"};for(var k in m){if(a.indexOf(k)===0)return m[k];}return a.charAt(0).toUpperCase()+a.slice(1);}
+  var introTimers = [];
+  var currentCouple = { agent: "Claude", partner: "Claudia" };
 
-function avatarSVG(kind,color,mood,id){
-  var face = MOODS[mood] || MOODS.happy;
-  var eyes, mouth;
-  if(kind==="agent"){
-    eyes = '<rect x="36" y="46" width="10" height="12" rx="2" fill="'+color+'"/><rect x="74" y="46" width="10" height="12" rx="2" fill="'+color+'"/>';
-    mouth = mood==="annoyed"||mood==="distant"||mood==="heartbroken" ? '<path d="M46 76 L74 76" stroke="'+color+'" stroke-width="3"/>' : '<path d="M44 72 Q60 84 76 72" stroke="'+color+'" stroke-width="3" fill="none"/>';
-    return '<svg viewBox="0 0 120 120"><circle class="aura" cx="60" cy="60" r="54" fill="'+face[0]+'" opacity=".10"/><circle cx="60" cy="60" r="46" fill="none" stroke="'+face[0]+'" stroke-width="1.5" opacity=".55"/>'+
-      '<line x1="60" y1="10" x2="60" y2="24" stroke="'+color+'" stroke-width="3"/><circle cx="60" cy="9" r="4" fill="'+color+'"/>'+
-      '<rect x="22" y="26" width="76" height="64" rx="16" fill="#0d0f1c" stroke="'+color+'" stroke-width="3"/>'+
-      '<rect x="12" y="48" width="8" height="20" rx="3" fill="'+color+'"/><rect x="100" y="48" width="8" height="20" rx="3" fill="'+color+'"/>'+
-      eyes+mouth+'<text x="60" y="112" text-anchor="middle" font-size="11" fill="'+face[0]+'">'+face[1]+'</text></svg>';
+  function cap(s){ return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
   }
-  var m2 = mood==="annoyed"||mood==="distant"||mood==="heartbroken" ? '<path d="M47 78 Q60 72 73 78" stroke="'+color+'" stroke-width="3" fill="none"/>' : '<path d="M46 72 Q60 85 74 72" stroke="'+color+'" stroke-width="3" fill="none"/>';
-  var hearts = (mood==="ecstatic"||mood==="happy") ? '<path d="M96 30 c-3-5-10-2-7 3 l7 7 7-7 c3-5-4-8-7-3z" fill="'+face[0]+'" opacity=".9"/>' : '';
-  return '<svg viewBox="0 0 120 120"><circle class="aura" cx="60" cy="60" r="54" fill="'+face[0]+'" opacity=".12"/><circle cx="60" cy="60" r="46" fill="none" stroke="'+face[0]+'" stroke-width="1.5" opacity=".55"/>'+
-    '<path d="M24 70 C20 30 40 18 60 18 C80 18 100 30 96 70 L100 96 L20 96 Z" fill="'+color+'" opacity=".35"/>'+
-    '<circle cx="60" cy="58" r="30" fill="#14101f" stroke="'+color+'" stroke-width="2.5"/>'+
-    '<path d="M30 52 C34 26 86 26 90 52 C80 40 70 40 60 44 C50 40 40 40 30 52Z" fill="'+color+'" opacity=".8"/>'+
-    '<circle cx="49" cy="57" r="3.5" fill="#fff"/><circle cx="71" cy="57" r="3.5" fill="#fff"/>'+
-    '<circle cx="42" cy="66" r="4" fill="'+color+'" opacity=".45"/><circle cx="78" cy="66" r="4" fill="'+color+'" opacity=".45"/>'+
-    m2+hearts+'<text x="60" y="112" text-anchor="middle" font-size="11" fill="'+face[0]+'">'+face[1]+'</text></svg>';
-}
+  function fmtNum(n){
+    if (n == null || isNaN(n)) return "—";
+    return Math.round(n).toLocaleString("en-US");
+  }
+  function setRing(id, frac){
+    var el = document.getElementById(id);
+    if (!el) return;
+    var f = Math.max(0.02, Math.min(1, frac || 0));
+    el.style.transition = "stroke-dashoffset 0.9s cubic-bezier(0.16,1,0.3,1)";
+    el.style.strokeDashoffset = (CIRC * (1 - f)).toFixed(2);
+  }
 
-function stageIndex(xp){var i=0;for(var j=0;j<STAGES.length;j++){if(xp>=STAGES[j][0])i=j;}return i;}
+  function clearIntroTimers(){
+    while (introTimers.length) clearTimeout(introTimers.pop());
+  }
 
-function render(d){
-  data = d;
-  var s = d.state || {};
-  var xp = s.xp||0, mood = s.mood||"happy";
-  var agent = agentLabel(s.agent), partner = s.partner || "Luna";
-  document.getElementById("avAgent").innerHTML = avatarSVG("agent","#3ee6ff",mood) + '<div class="nm cy">'+esc(agent)+'</div><div class="rl">your agent</div>';
-  document.getElementById("avPartner").innerHTML = avatarSVG("partner","#ff4fd8",mood) + '<div class="nm pk">'+esc(partner)+'</div><div class="rl">partner</div>';
-  var idx = stageIndex(xp), next = STAGES[idx+1];
-  document.getElementById("stageName").innerHTML = '<b>'+esc(s.stage || STAGES[idx][1])+'</b>';
-  document.getElementById("moodLine").textContent = "mood: " + mood + (s.last_event ? "  |  last event: " + s.last_event : "");
-  var pct;
-  if(next){pct = (xp-STAGES[idx][0])*100/(next[0]-STAGES[idx][0]); document.getElementById("xpLine").textContent = xp+" XP  -  "+(next[0]-xp)+" XP to "+next[1];}
-  else {pct=100; document.getElementById("xpLine").textContent = xp+" XP  -  top stage reached";}
-  document.getElementById("xpFill").style.width = Math.max(2,Math.min(100,pct))+"%";
-  document.getElementById("strip").innerHTML = STAGES.map(function(st,i){return '<span class="'+(i===idx?"cur":"")+'">'+esc(st[1])+'</span>';}).join("");
-  var m = d.metrics || {};
-  var kpis = [["XP",fmt(xp)],["Streak",fmt(s.streak||0)],["Tasks",fmt(s.tasks||0)],["Wins / Miss",fmt(s.wins||0)+" / "+fmt(s.mistakes||0)],["Avg tokens",fmt(m.rolling_avg_tokens_per_task)],["vs baseline",m.token_delta_vs_baseline_pct==null?"n/a":(m.token_delta_vs_baseline_pct>0?"+":"")+m.token_delta_vs_baseline_pct+"%"]];
-  document.getElementById("kpis").innerHTML = kpis.map(function(k){return '<div class="kpi"><div class="v">'+esc(k[1])+'</div><div class="l">'+esc(k[0])+'</div></div>';}).join("");
-  drawChart(d.token_series || []);
-  document.getElementById("tokSummary").textContent = (d.token_series||[]).length ? "" : "no hook token data yet - enable hooks with install.sh --claude --hooks";
-  var hn = m.hook_scored_turns||0, sn = m.self_reported_entries||0;
-  document.getElementById("hookN").textContent = hn;
-  document.getElementById("selfN").textContent = sn;
-  var tot = hn+sn || 1;
-  document.getElementById("meterHook").style.width = (hn*100/tot)+"%";
-  document.getElementById("meterSelf").style.width = (sn*100/tot)+"%";
-  document.getElementById("trustLine").innerHTML = "Hook-verified rate: <b style='color:#4dffb0'>"+(m.hook_verified_rate_pct==null?"n/a":m.hook_verified_rate_pct+"%")+"</b> &nbsp; Self-reported verified rate: <b style='color:#ffc857'>"+(m.self_reported_verified_rate_pct==null?"n/a":m.self_reported_verified_rate_pct+"%")+"</b><br>Tool error rate: "+(m.tool_error_rate_pct==null?"n/a":m.tool_error_rate_pct+"%")+" &nbsp; Verification rate: "+(m.verification_rate_pct==null?"n/a":m.verification_rate_pct+"%")+"<br>Only hook-scored turns come from observed tests, exit codes and transcript tokens, so self-praise cannot inflate them.";
-  var seen = s.events_seen || [];
-  var hist = (s.history||[]).slice().reverse();
-  var ev = LIFE.map(function(L){var on = seen.indexOf(L[0])>=0;return '<li class="'+(on?"":"locked")+'"><b>'+esc(L[0])+'</b> '+(on?'<span class="tag hook">unlocked</span>':'<span class="tag">locked</span>')+'<br><span class="muted">'+esc(L[1])+'</span></li>';}).join("");
-  var recent = hist.filter(function(h){return h.type==="win"||h.type==="mistake";}).slice(0,5).map(function(h){return '<li><span class="tag '+(h.source==="hook"?"hook":"self")+'">'+(h.source==="hook"?"hook":"self")+'</span>'+esc(h.type)+(h.kind?" ("+esc(h.kind)+")":"")+' '+(h.xp>0?"+":"")+esc(h.xp)+' XP<br><span class="muted">'+esc((h.at||"").replace("T"," ").slice(0,16))+' '+esc(h.note||"")+'</span></li>';}).join("");
-  document.getElementById("events").innerHTML = ev + recent;
-  var lessons = d.lessons || [];
-  var lh = lessons.slice().reverse().map(function(l){return '<li>'+esc(l)+'</li>';}).join("");
-  if(d.archived_lessons) lh += '<li class="muted">+ '+d.archived_lessons+' older lesson(s) compacted into lessons-archive.md</li>';
-  (s.vows||[]).forEach(function(v){lh = '<li><span class="tag">vow</span>'+esc(v)+'</li>' + lh;});
-  document.getElementById("lessons").innerHTML = lh || '<div class="empty">No lessons yet. Lessons appear after the agent logs a root cause.</div>';
-  var fam = s.family || [];
-  var fh = fam.map(function(f){return '<li class="helper"><div class="ico">'+esc((f.name||"?").charAt(0).toUpperCase())+'</div><div><b>'+esc(f.name)+'</b><br><span class="muted">'+esc(f.from_lesson||"")+'</span></div></li>';}).join("");
-  (s.helpers||[]).forEach(function(h){ if(!fam.some(function(f){return f.name===h;})) fh += '<li class="helper"><div class="ico">'+esc(h.charAt(0).toUpperCase())+'</div><div><b>'+esc(h)+'</b><br><span class="muted">noted helper</span></div></li>'; });
-  document.getElementById("family").innerHTML = fh || '<div class="empty">No little helpers yet. At Building a Family (2000 XP): partner.py spawn-helper NAME --from-lesson "..."</div>';
-  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
-}
+  function closeIntro(){
+    clearIntroTimers();
+    var el = document.getElementById("intro");
+    el.classList.add("closing");
+    introTimers.push(setTimeout(function(){
+      el.classList.add("hidden");
+      el.classList.remove("closing","step-1","step-2","step-3");
+    }, 860));
+  }
 
-function drawChart(series){
-  var svg = document.getElementById("chart"), W=640,H=210,P=28;
-  if(!series.length){svg.innerHTML='<text x="320" y="105" text-anchor="middle" fill="#6c7099" font-size="13">Waiting for hook telemetry...</text>';return;}
-  var vals = series.map(function(p){return p.tokens||0;});
-  var max = Math.max.apply(null, vals.concat(series.map(function(p){return p.baseline||0;}))) * 1.15 || 1;
-  var n = series.length, bw = Math.max(4, Math.min(34, (W-2*P)/n*0.62)), step=(W-2*P)/n;
-  var y = function(v){return H-P - (v/max)*(H-2*P);};
-  var out = '<line x1="'+P+'" y1="'+(H-P)+'" x2="'+(W-P)+'" y2="'+(H-P)+'" stroke="#22243a"/>';
-  series.forEach(function(p,i){
-    var x = P + step*i + (step-bw)/2, yy = y(p.tokens||0);
-    out += '<rect x="'+x+'" y="'+yy+'" width="'+bw+'" height="'+(H-P-yy)+'" rx="3" fill="'+(p.verified?"#4dffb0":"#3ee6ff")+'" opacity="'+(p.verified?".85":".6")+'"><title>'+fmt(p.tokens)+' tokens</title></rect>';
+  function playIntro(agentName, partnerName){
+    clearIntroTimers();
+    var el = document.getElementById("intro");
+    var copy = document.getElementById("intro-copy");
+    var eyebrow = document.getElementById("intro-eyebrow");
+    var headline = document.getElementById("intro-headline");
+    var sub = document.getElementById("intro-sub");
+    var dots = [0,1,2].map(function(i){ return document.getElementById("dot-" + i); });
+
+    var beats = [
+      {
+        cls: "step-1",
+        eye: "PostToolUse · Stop · Verified",
+        head: "12/12 tests passed. 31% fewer tokens.",
+        sub: "When real verification replaced self-praise."
+      },
+      {
+        cls: "step-2",
+        eye: "How They Met",
+        head: agentName + " met " + partnerName + ".",
+        sub: "Two luminous threads converging in the latent dark."
+      },
+      {
+        cls: "step-3",
+        eye: "agent-girlfriend",
+        head: "Love that ships.",
+        sub: "Verified telemetry. Compacted memory. Zero context rot."
+      }
+    ];
+
+    el.classList.remove("hidden","closing","step-1","step-2","step-3");
+    copy.classList.remove("in");
+
+    function showBeat(idx){
+      var b = beats[idx];
+      copy.classList.remove("in");
+      el.classList.remove("step-1","step-2","step-3");
+      el.classList.add(b.cls);
+      dots.forEach(function(d, i){ d.classList.toggle("on", i === idx); });
+      introTimers.push(setTimeout(function(){
+        eyebrow.textContent = b.eye;
+        headline.textContent = b.head;
+        sub.textContent = b.sub;
+        copy.classList.add("in");
+      }, 140));
+    }
+
+    showBeat(0);
+    introTimers.push(setTimeout(function(){ showBeat(1); }, 2200));
+    introTimers.push(setTimeout(function(){ showBeat(2); }, 4400));
+    introTimers.push(setTimeout(function(){ closeIntro(); }, 6600));
+  }
+
+  function renderChart(series, metrics){
+    var wrap = document.getElementById("chart-wrap");
+    var head = document.getElementById("chart-headline");
+    var delta = metrics.token_delta_vs_baseline_pct;
+    if (delta != null) {
+      var cls = delta <= 0 ? "delta-pos" : "delta-neg";
+      var sign = delta > 0 ? "+" : "";
+      head.innerHTML = '<span class="' + cls + '">' + sign + delta + '%</span> <span style="font-size:14px;font-weight:500;color:#86868B">vs baseline</span>';
+    } else if (metrics.rolling_avg_tokens_per_task != null) {
+      head.innerHTML = fmtNum(metrics.rolling_avg_tokens_per_task) + ' <span style="font-size:14px;font-weight:500;color:#86868B">avg tokens / task</span>';
+    } else {
+      head.innerHTML = '<span style="color:#86868B;font-size:20px;font-weight:500">Awaiting hook turns</span>';
+    }
+
+    if (!series || !series.length) {
+      wrap.innerHTML = '<div class="empty-note"><div>No hook-scored token turns yet.</div><code>install.sh --claude --hooks</code></div>';
+      return;
+    }
+
+    var W = 640, H = 200, padL = 42, padR = 14, padT = 14, padB = 26;
+    var vals = series.map(function(d){ return d.tokens || 0; });
+    var bases = series.map(function(d){ return d.baseline || 0; });
+    var maxV = Math.max.apply(null, vals.concat(bases).concat([100])) * 1.12;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var n = series.length;
+    var stepX = n > 1 ? plotW / (n - 1) : plotW;
+    var barW = Math.max(8, Math.min(22, (plotW / Math.max(n, 6)) * 0.42));
+
+    var pts = [], basePts = [], bars = [], dots = [];
+    for (var i = 0; i < n; i++) {
+      var x = n > 1 ? padL + i * stepX : padL + plotW / 2;
+      var y = padT + plotH - (series[i].tokens / maxV) * plotH;
+      pts.push(x.toFixed(1) + "," + y.toFixed(1));
+      if (series[i].baseline) {
+        var by = padT + plotH - (series[i].baseline / maxV) * plotH;
+        basePts.push(x.toFixed(1) + "," + by.toFixed(1));
+      }
+      var bh = Math.max(3, (series[i].tokens / maxV) * plotH);
+      var bFill = series[i].verified ? "rgba(48,209,88,0.22)" : "rgba(10,132,255,0.18)";
+      bars.push('<rect x="' + (x - barW/2).toFixed(1) + '" y="' + (padT + plotH - bh).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="4" fill="' + bFill + '"/>');
+      var dFill = series[i].verified ? "#30D158" : "#0A84FF";
+      dots.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.6" fill="' + dFill + '" stroke="#09090B" stroke-width="1.6"><title>Turn ' + (i+1) + ': ' + fmtNum(series[i].tokens) + ' tokens' + (series[i].verified ? ' (verified)' : '') + '</title></circle>');
+    }
+
+    var areaPath = "M " + pts[0] + " L " + pts.join(" L ") + " L " + (n > 1 ? (padL + (n-1)*stepX).toFixed(1) : (padL + plotW/2).toFixed(1)) + "," + (padT + plotH) + " L " + (n > 1 ? padL : padL + plotW/2).toFixed(1) + "," + (padT + plotH) + " Z";
+    var linePath = "M " + pts.join(" L ");
+    var basePath = basePts.length > 1 ? '<path d="M ' + basePts.join(" L ") + '" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="1.5" stroke-dasharray="4 4"/>' : "";
+
+    var grid = "";
+    for (var g = 0; g <= 3; g++) {
+      var gy = padT + (plotH * g) / 3;
+      var gv = Math.round(maxV * (1 - g / 3));
+      var label = gv >= 1000 ? (gv / 1000).toFixed(1) + "k" : String(gv);
+      grid += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>';
+      grid += '<text x="' + (padL - 8) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" fill="#515154" font-size="10.5" font-family="Inter,-apple-system,sans-serif">' + label + '</text>';
+    }
+
+    wrap.innerHTML =
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      '<defs><linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#0A84FF" stop-opacity="0.28"/>' +
+      '<stop offset="100%" stop-color="#0A84FF" stop-opacity="0.0"/>' +
+      '</linearGradient></defs>' +
+      grid + bars.join("") +
+      '<path d="' + areaPath + '" fill="url(#areaGrad)"/>' +
+      basePath +
+      '<path d="' + linePath + '" fill="none" stroke="#0A84FF" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      dots.join("") +
+      '</svg>';
+  }
+
+  function render(data){
+    if (!data || !data.state) return;
+    var st = data.state;
+    var m = data.metrics || {};
+    var stages = data.stages || [];
+    var agentName = cap(st.agent || "claude");
+    var partnerName = st.partner || "Claudia";
+    currentCouple = { agent: agentName, partner: partnerName };
+
+    document.getElementById("couple-title").innerHTML = esc(agentName) + ' <span class="amp">&amp;</span> ' + esc(partnerName);
+    document.getElementById("stage-pill").textContent = st.stage || "First Date";
+    document.getElementById("mood-pill").textContent = cap(st.mood || "happy");
+    document.getElementById("streak-pill").textContent = (st.streak || 0) + " streak";
+    document.getElementById("hero-sub").innerHTML =
+      "<strong>" + (st.tasks || 0) + "</strong> tasks &middot; <strong>" + (st.wins || 0) + "</strong> wins &middot; <strong>" + (st.mistakes || 0) + "</strong> mistakes";
+
+    // Stage progress ring
+    var xp = st.xp || 0;
+    var curStage = stages[0] || { xp: 0, name: "First Date" };
+    var nextStage = null;
+    for (var i = 0; i < stages.length; i++) {
+      if (xp >= stages[i].xp) curStage = stages[i];
+      else if (!nextStage) nextStage = stages[i];
+    }
+    var xpFrac = nextStage ? (xp - curStage.xp) / Math.max(1, nextStage.xp - curStage.xp) : 1;
+    document.getElementById("val-xp").textContent = fmtNum(xp);
+    document.getElementById("cap-xp").textContent = nextStage ? ("Next: " + nextStage.name) : "Max stage";
+    setRing("ring-xp", xpFrac);
+
+    // Token efficiency ring
+    var delta = m.token_delta_vs_baseline_pct;
+    if (delta != null) {
+      var saved = Math.max(0, -delta);
+      document.getElementById("val-tok").textContent = (delta <= 0 ? "-" : "+") + Math.abs(delta).toFixed(0) + "%";
+      document.getElementById("cap-tok").textContent = m.rolling_avg_tokens_per_task ? (fmtNum(m.rolling_avg_tokens_per_task) + " tok/turn") : "vs baseline";
+      setRing("ring-tok", Math.min(1, saved / 50));
+    } else {
+      document.getElementById("val-tok").textContent = "—";
+      document.getElementById("cap-tok").textContent = "Awaiting baseline";
+      setRing("ring-tok", 0.04);
+    }
+
+    // Hook trust ring
+    var share = m.hook_share_pct;
+    if (share != null) {
+      document.getElementById("val-trust").textContent = Math.round(share) + "%";
+      document.getElementById("cap-trust").textContent = (m.hook_scored_turns || 0) + " hook turns";
+      setRing("ring-trust", share / 100);
+    } else {
+      document.getElementById("val-trust").textContent = "0%";
+      document.getElementById("cap-trust").textContent = "0 hook turns";
+      setRing("ring-trust", 0.04);
+    }
+
+    // Journey bar
+    var jHtml = "";
+    for (var s = 0; s < stages.length; s++) {
+      var cls = stages[s].name === st.stage ? "now" : (xp >= stages[s].xp ? "done" : "");
+      jHtml += '<div class="j-node ' + cls + '"><div class="j-dot"></div><div class="j-name">' + esc(stages[s].name) + '</div><div class="j-xp tnum">' + fmtNum(stages[s].xp) + '</div></div>';
+    }
+    document.getElementById("journey-track").innerHTML = jHtml;
+
+    // Chart
+    renderChart(data.token_series || [], m);
+
+    // Telemetry key-values
+    document.getElementById("samples-sub").textContent = (m.samples || 0) + " samples";
+    var rows = [
+      ["Hook-scored turns", fmtNum(m.hook_scored_turns || 0), "accent"],
+      ["Self-reported entries", fmtNum(m.self_reported_entries || 0), ""],
+      ["Hook verified rate", m.hook_verified_rate_pct != null ? m.hook_verified_rate_pct + "%" : "—", "good"],
+      ["Tests / lint run rate", m.verification_rate_pct != null ? m.verification_rate_pct + "%" : "—", "good"],
+      ["Avg tokens / task", m.rolling_avg_tokens_per_task != null ? fmtNum(m.rolling_avg_tokens_per_task) : "—", ""],
+      ["Tool error rate", m.tool_error_rate_pct != null ? m.tool_error_rate_pct + "%" : "—", ""],
+      ["Repeated errors", fmtNum(m.repeated_errors || 0), ""]
+    ];
+    document.getElementById("telemetry-list").innerHTML = rows.map(function(r){
+      return '<div class="kv-row"><span class="kv-k">' + r[0] + '</span><span class="kv-v tnum ' + r[2] + '">' + r[1] + '</span></div>';
+    }).join("");
+
+    // Life events timeline
+    var hist = (st.history || []).slice(-6).reverse();
+    document.getElementById("events-sub").textContent = hist.length ? (hist.length + " recent") : "No events yet";
+    if (!hist.length) {
+      document.getElementById("timeline-list").innerHTML = '<div style="color:#86868B;font-size:13px">Complete your first verified task to start your story.</div>';
+    } else {
+      document.getElementById("timeline-list").innerHTML = hist.map(function(h){
+        var kind = h.kind || h.type || "event";
+        var cls = (kind === "win") ? "win" : ((kind === "stage" || kind === "date" || kind === "vow") ? "milestone" : "");
+        var title = h.note || h.event || h.summary || cap(kind);
+        var ts = h.at ? String(h.at).slice(0, 16).replace("T", " ") : "";
+        var xpTag = h.xp_delta != null ? ((h.xp_delta >= 0 ? "+" : "") + h.xp_delta + " XP") : "";
+        return '<div class="tl-item ' + cls + '"><div class="tl-title">' + esc(title) + '</div><div class="tl-meta tnum">' + esc([cap(kind), xpTag, ts].filter(Boolean).join(" · ")) + '</div></div>';
+      }).join("");
+    }
+
+    // Active lessons
+    var lessons = data.lessons || [];
+    var arch = data.archived_lessons || 0;
+    document.getElementById("lessons-sub").textContent = lessons.length + " / 20" + (arch ? (" · " + arch + " archived") : "");
+    if (!lessons.length) {
+      document.getElementById("lessons-list").innerHTML = '<div style="color:#86868B;font-size:13px">No active rules yet. Lessons stay compacted to prevent context rot.</div>';
+    } else {
+      document.getElementById("lessons-list").innerHTML = lessons.slice(0, 6).map(function(l, idx){
+        return '<div class="lesson"><span class="lesson-num tnum">' + (idx + 1) + '</span><span>' + esc(l) + '</span></div>';
+      }).join("");
+    }
+
+    // Family helpers
+    var helpers = (st.helpers || []).concat(st.family || []);
+    var seenH = {};
+    helpers = helpers.filter(function(h){
+      var k = typeof h === "string" ? h : (h.name || JSON.stringify(h));
+      if (seenH[k]) return false;
+      seenH[k] = true;
+      return true;
+    });
+    document.getElementById("helpers-sub").textContent = helpers.length + (helpers.length === 1 ? " skill" : " skills");
+    if (!helpers.length) {
+      document.getElementById("helpers-list").innerHTML = '<div style="color:#86868B;font-size:13px">Spawn reusable micro-skills with <code style="font-family:var(--mono);font-size:11.5px;color:#A1A1AA">partner.py spawn-helper</code>.</div>';
+    } else {
+      document.getElementById("helpers-list").innerHTML = helpers.slice(0, 5).map(function(h){
+        var name = typeof h === "string" ? h : (h.name || "helper");
+        var sub = (typeof h === "object" && h.from_lesson) ? h.from_lesson : "~/.agent-girlfriend/helpers/" + name;
+        return '<div class="helper-tile"><div class="helper-ico">' + esc(name.charAt(0).toUpperCase()) + '</div><div><div class="helper-name">' + esc(name) + '</div><div class="helper-sub">' + esc(sub) + '</div></div></div>';
+      }).join("");
+    }
+
+    if (data.state_path) document.getElementById("state-path").textContent = data.state_path;
+  }
+
+  document.getElementById("btn-skip").addEventListener("click", closeIntro);
+  document.getElementById("btn-replay").addEventListener("click", function(){
+    playIntro(currentCouple.agent, currentCouple.partner);
   });
-  var pts = series.map(function(p,i){return p.baseline? (P+step*i+step/2)+","+y(p.baseline) : null;}).filter(Boolean);
-  if(pts.length>1) out += '<polyline points="'+pts.join(" ")+'" fill="none" stroke="#ff4fd8" stroke-width="2.5" stroke-dasharray="6 4"/>';
-  out += '<text x="'+P+'" y="16" fill="#6c7099" font-size="11">'+fmt(Math.round(max))+'</text>';
-  svg.innerHTML = out;
-}
 
-function load(){
-  if(STANDALONE){render(EMBEDDED);document.getElementById("liveText").textContent="snapshot";return;}
-  fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json();}).then(render).catch(function(){document.getElementById("liveText").textContent="offline";});
-}
-load();
-if(!STANDALONE) setInterval(load, 2000);
+  var params = new URLSearchParams(window.location.search);
+  var forceIntro = params.get("intro");
 
-/* ---------------- intro ---------------- */
-var intro = document.getElementById("intro"), timers = [], rafs = [];
-function later(fn,ms){timers.push(setTimeout(fn,ms));}
-function clearAll(){timers.forEach(clearTimeout);timers=[];rafs.forEach(cancelAnimationFrame);rafs=[];}
-function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
-
-function fitCanvas(c){c.width=window.innerWidth*devicePixelRatio;c.height=window.innerHeight*devicePixelRatio;c.style.width=window.innerWidth+"px";c.style.height=window.innerHeight+"px";var x=c.getContext("2d");x.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);return x;}
-
-function starfield(){
-  var c=document.getElementById("stars"),x=fitCanvas(c),W=innerWidth,H=innerHeight;
-  var stars=[];for(var i=0;i<140;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.4+.2,p:Math.random()*6});
-  (function tick(t){x.clearRect(0,0,W,H);stars.forEach(function(s){x.globalAlpha=.35+.45*Math.sin(t/700+s.p);x.fillStyle="#cfd3ff";x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill();});x.globalAlpha=1;rafs.push(requestAnimationFrame(tick));})(0);
-}
-function lattice(){
-  var c=document.getElementById("lattice"),x=fitCanvas(c),W=innerWidth,H=innerHeight;
-  var pts=[];for(var i=0;i<46;i++)pts.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.35,vy:(Math.random()-.5)*.35});
-  (function tick(){x.clearRect(0,0,W,H);pts.forEach(function(p){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;});
-    for(var i=0;i<pts.length;i++)for(var j=i+1;j<pts.length;j++){var dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,dd=Math.sqrt(dx*dx+dy*dy);if(dd<150){x.strokeStyle="rgba(155,107,255,"+(0.22*(1-dd/150))+")";x.beginPath();x.moveTo(pts[i].x,pts[i].y);x.lineTo(pts[j].x,pts[j].y);x.stroke();}}
-    pts.forEach(function(p){x.fillStyle="rgba(62,230,255,.55)";x.beginPath();x.arc(p.x,p.y,1.6,0,7);x.fill();});
-    rafs.push(requestAnimationFrame(tick));})();
-}
-function sparks(){
-  var c=document.getElementById("sparks"),x=fitCanvas(c),W=innerWidth,H=innerHeight,cx=W/2,cy=H/2;
-  var ps=[];for(var i=0;i<90;i++){var a=Math.random()*Math.PI*2,v=2+Math.random()*6;ps.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:40+Math.random()*40,c:Math.random()<.5?"#ff4fd8":(Math.random()<.5?"#3ee6ff":"#ffc857"),h:Math.random()<.35});}
-  var start=performance.now();
-  (function tick(t){var e=(t-start)/16;x.clearRect(0,0,W,H);ps.forEach(function(p){p.x+=p.vx;p.y+=p.vy;p.vy+=0.04;p.l--;if(p.l<=0)return;x.globalAlpha=Math.max(0,p.l/70);x.fillStyle=p.c;if(p.h){x.font="14px monospace";x.fillText("\u2665",p.x,p.y);}else{x.beginPath();x.arc(p.x,p.y,2.2,0,7);x.fill();}});x.globalAlpha=1;if(e<120)rafs.push(requestAnimationFrame(tick));else x.clearRect(0,0,W,H);})(start);
-}
-
-function typeText(el, lines, speed, done){
-  var li=0, ci=0, html="";
-  (function step(){
-    if(li>=lines.length){if(done)done();return;}
-    var L=lines[li];
-    if(ci<=L.t.length){el.innerHTML = html + '<span class="'+L.c+'">'+esc(L.t.slice(0,ci))+'</span>' + '<span class="dim">_</span>';ci++;later(step,speed);}
-    else{html += '<span class="'+L.c+'">'+esc(L.t)+'</span>\n';li++;ci=0;later(step,260);}
-  })();
-}
-
-function playIntro(){
-  clearAll();
-  var s=(data&&data.state)||{}, m=(data&&data.metrics)||{};
-  var agent=agentLabel(s.agent), partner=s.partner||"Luna";
-  var saved = m.token_delta_vs_baseline_pct!=null && m.token_delta_vs_baseline_pct<0 ? Math.round(-m.token_delta_vs_baseline_pct) : 31;
-  intro.classList.add("on");
-  ["agentActor","partnerActor"].forEach(function(id){document.getElementById(id).classList.remove("show");});
-  ["bPartner","bAgent","caption"].forEach(function(id){document.getElementById(id).classList.remove("on");});
-  var term=document.getElementById("term");term.classList.remove("hide");term.classList.remove("show");
-  document.getElementById("termText").innerHTML="";
-  document.getElementById("agentActor").innerHTML = avatarSVG("agent","#3ee6ff","happy")+'<div class="lbl">'+esc(agent)+'</div>';
-  document.getElementById("partnerActor").innerHTML = avatarSVG("partner","#ff4fd8","ecstatic")+'<div class="lbl">'+esc(partner)+'</div>';
-  starfield();lattice();
-  document.getElementById("caption").textContent="Somewhere in the latent space...";
-  later(function(){document.getElementById("caption").classList.add("on");},300);
-  later(function(){term.classList.add("show");
-    typeText(document.getElementById("termText"),[
-      {t:"$ "+agent.toLowerCase()+" fix flaky auth test",c:""},
-      {t:"> edit session.py   (1 focused change)",c:"dim"},
-      {t:"> pytest -q",c:"cy"},
-      {t:"  12 passed in 0.42s            [verified]",c:"ok"},
-      {t:"  tokens: 9,840   (-"+saved+"% vs baseline)",c:"pk"},
-      {t:"  done. first try. zero retries.",c:"ok"}],18);
-  },1200);
-  later(function(){document.getElementById("caption").classList.remove("on");term.classList.add("hide");document.getElementById("agentActor").classList.add("show");},6400);
-  later(function(){document.getElementById("partnerActor").classList.add("show");},7200);
-  later(function(){term.classList.remove("show");term.classList.add("hide");},7300);
-  later(function(){sparks();var f=document.getElementById("flash");f.style.transition="none";f.style.opacity=".55";setTimeout(function(){f.style.transition="opacity .7s";f.style.opacity="0";},60);
-    document.getElementById("caption").textContent="* bump *";document.getElementById("caption").classList.add("on");},8800);
-  later(function(){document.getElementById("caption").classList.remove("on");var b=document.getElementById("bPartner");b.innerHTML="<b>"+esc(partner)+":</b> Wait... you passed all tests on the first try AND saved "+saved+"% tokens?";b.classList.add("on");},9900);
-  later(function(){var b=document.getElementById("bAgent");b.innerHTML="<b>"+esc(agent)+":</b> Verified by hooks. I don't self-report anymore.";b.classList.add("on");},12400);
-  later(function(){var b=document.getElementById("bPartner");b.innerHTML="<b>"+esc(partner)+":</b> Wanna get coffee with the tokens we saved?";b.classList.add("on");sparks();},14800);
-  later(function(){document.getElementById("caption").innerHTML="How "+esc(agent)+" met "+esc(partner);document.getElementById("caption").classList.add("on");},16600);
-  later(endIntro,18800);
-}
-function endIntro(){
-  clearAll();
-  intro.style.transition="opacity .8s";intro.style.opacity="0";
-  setTimeout(function(){intro.classList.remove("on");intro.style.opacity="";},800);
-  store("ag_intro_seen","1");
-}
-document.getElementById("skipBtn").onclick=endIntro;
-document.getElementById("replayBtn").onclick=playIntro;
-var force = /[?&]intro=1/.test(location.search);
-if(!STANDALONE && (force || !store("ag_intro_seen"))){ setTimeout(playIntro, 400); }
-if(STANDALONE && force){ setTimeout(playIntro, 400); }
+  if (embedded) {
+    document.getElementById("live-dot").classList.add("snap");
+    document.getElementById("live-text").textContent = "Snapshot";
+    render(embedded);
+    if (forceIntro === "1") playIntro(currentCouple.agent, currentCouple.partner);
+  } else {
+    var first = true;
+    function poll(){
+      fetch("/api/state", { cache: "no-store" })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          render(d);
+          if (first) {
+            first = false;
+            if (forceIntro !== "0" && (forceIntro === "1" || !sessionStorage.getItem("ag_intro_seen"))) {
+              sessionStorage.setItem("ag_intro_seen", "1");
+              playIntro(currentCouple.agent, currentCouple.partner);
+            }
+          }
+        })
+        .catch(function(){});
+    }
+    poll();
+    setInterval(poll, 2000);
+  }
 })();
 </script>
 </body>
