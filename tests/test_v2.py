@@ -1,0 +1,519 @@
+#!/usr/bin/env python3
+"""Automated tests for agent-girlfriend v2 (pure stdlib unittest).
+
+Run:  python3 -m unittest discover -s tests -v
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(ROOT, "scripts")
+PARTNER = os.path.join(SCRIPTS, "partner.py")
+HOOK = os.path.join(SCRIPTS, "hook.py")
+INSTALL = os.path.join(SCRIPTS, "install.sh")
+sys.path.insert(0, SCRIPTS)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ag-test-")
+        self.proj = os.path.join(self.tmp, "proj")
+        self.home = os.path.join(self.tmp, "home")
+        os.makedirs(self.proj)
+        os.makedirs(self.home)
+        self.env = dict(os.environ, HOME=self.home, AGENT_GIRLFRIEND_HOME=os.path.join(self.home, ".agent-girlfriend"),
+                        AGENT_GIRLFRIEND_DEBUG="1")
+        self.env.pop("AGENT_GIRLFRIEND_DIR", None)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def partner(self, *args, cwd=None, check=True):
+        r = subprocess.run([sys.executable, PARTNER, "--dir", cwd or self.proj] + list(args),
+                           capture_output=True, text=True, env=self.env)
+        if check:
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def state(self):
+        with open(os.path.join(self.proj, ".agent-girlfriend", "state.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def hook(self, payload, *argv):
+        data = payload if isinstance(payload, str) else json.dumps(payload)
+        r = subprocess.run([sys.executable, HOOK] + list(argv), input=data, capture_output=True,
+                           text=True, env=self.env, cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def sessions(self):
+        d = os.path.join(self.home, ".agent-girlfriend", "sessions")
+        out = {}
+        if os.path.isdir(d):
+            for n in os.listdir(d):
+                if n.endswith(".json"):
+                    with open(os.path.join(d, n), encoding="utf-8") as fh:
+                        out[n] = json.load(fh)
+        return out
+
+    def write_transcript(self, name, messages):
+        p = os.path.join(self.tmp, name)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "user", "message": {"role": "user", "content": "hi"}}) + "\n")
+            for mid, usage in messages:
+                fh.write(json.dumps({"type": "assistant", "message": {"id": mid, "usage": usage}}) + "\n")
+        return p
+
+
+class TestV1Compatibility(Base):
+    def test_v1_commands(self):
+        r = self.partner("init", "--agent", "claude")
+        self.assertIn("Claudia", r.stdout)
+        r = self.partner("init", "--agent", "claude")
+        self.assertIn("already exists", r.stdout)
+        r = self.partner("win", "--first-shot", "--verified", "--efficient")
+        self.assertIn("Win +25 XP", r.stdout)
+        r = self.partner("mistake", "--kind", "bug")
+        self.assertIn("Mistake (bug) -6 XP", r.stdout)
+        r = self.partner("lesson", "Run tests before saying done", "--root-cause", "never executed")
+        self.assertIn("Lesson logged +6 XP", r.stdout)
+        self.partner("win", "--efficient")
+        self.partner("win", "--efficient")
+        self.partner("win", "--efficient")
+        r = self.partner("date")
+        self.assertIn("Date night", r.stdout)
+        self.partner("helper", "lint-bot")
+        self.partner("vow", "Always verify")
+        r = self.partner("rename", "Claudette")
+        self.assertIn("Claudette", r.stdout)
+        r = self.partner("mode", "quiet")
+        self.assertIn("quiet", r.stdout)
+        r = self.partner("status")
+        self.assertIn("XP:", r.stdout)
+        st = json.loads(self.partner("status", "--json").stdout)
+        self.assertEqual(st["partner"], "Claudette")
+        self.assertEqual(st["mode"], "quiet")
+        self.assertIn("lint-bot", st["helpers"])
+        for h in st["history"]:
+            self.assertEqual(h["source"], "self")
+
+    def test_roster(self):
+        for agent, name in [("grok", "Gloria"), ("cursor", "Clara"), ("gemini", "Gema"), ("codex", "Gina"),
+                            ("muse", "Musa"), ("deepseek", "Daisy")]:
+            d = os.path.join(self.tmp, agent)
+            os.makedirs(d)
+            r = self.partner("init", "--agent", agent, cwd=d)
+            self.assertIn(name, r.stdout)
+
+    def test_v1_state_migrates(self):
+        os.makedirs(os.path.join(self.proj, ".agent-girlfriend"))
+        v1 = {"version": 1, "agent": "grok", "partner": "Gloria", "mode": "normal", "xp": 120, "stage": "Dating",
+              "mood": "happy", "streak": 2, "efficiency_streak": 1, "tasks": 6, "wins": 5, "mistakes": 1,
+              "lessons": 1, "tasks_since_lesson": 1, "time_together": 2, "dates": 0, "last_date_task": -3,
+              "helpers": [], "vows": [], "events_seen": [], "last_event": None,
+              "history": [{"type": "win", "xp": 8, "note": "", "at": "x"}]}
+        with open(os.path.join(self.proj, ".agent-girlfriend", "state.json"), "w") as fh:
+            json.dump(v1, fh)
+        self.partner("win", "--verified")
+        st = self.state()
+        self.assertEqual(st["xp"], 133)
+        self.assertIn("metrics", st)
+        self.assertEqual(st["history"][0]["source"], "self")
+
+
+class TestMetricsCompactionFamily(Base):
+    def test_metrics(self):
+        self.partner("init", "--agent", "cursor")
+        self.partner("win", "--verified")
+        self.partner("win")
+        r = self.partner("metrics")
+        self.assertIn("Self-reported: 2", r.stdout)
+        m = json.loads(self.partner("metrics", "--json").stdout)
+        self.assertEqual(m["self_reported_entries"], 2)
+        self.assertEqual(m["hook_scored_turns"], 0)
+        self.assertEqual(m["self_reported_verified_rate_pct"], 50.0)
+
+    def test_compaction_over_100_tasks(self):
+        self.partner("init", "--agent", "claude")
+        for i in range(110):
+            self.partner("win", "--verified", "--note", "task {0}".format(i))
+            if i % 3 == 0:
+                self.partner("lesson", "Lesson number {0}: always verify outputs carefully".format(i))
+        r = self.partner("compact", "--json")
+        rep = json.loads(r.stdout)
+        self.assertLessEqual(rep["active_lessons"], 20)
+        self.assertLess(rep["context_tokens_estimate"], 150)
+        st = self.state()
+        self.assertLessEqual(len(st["history"]), 20)
+        self.assertLessEqual(len(st["metrics"]), 200)
+        with open(os.path.join(self.proj, ".agent-girlfriend", "lessons.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertLessEqual(text.count("Lesson #"), 20)
+        arch = os.path.join(self.proj, ".agent-girlfriend", "lessons-archive.md")
+        self.assertTrue(os.path.exists(arch))
+        with open(arch, encoding="utf-8") as fh:
+            self.assertIn("Lesson number 0", fh.read())
+        ctx = self.partner("context").stdout
+        self.assertLess(len(ctx), 600)
+        self.assertIn("Claudia", ctx)
+        self.assertGreaterEqual(st["lessons"], 37)
+
+    def test_spawn_helper(self):
+        self.partner("init", "--agent", "claude")
+        r = self.partner("spawn-helper", "Check Links", "--from-lesson", "Check every URL resolves before citing it")
+        self.assertIn("Spawned", r.stdout)
+        hdir = os.path.join(self.home, ".agent-girlfriend", "helpers", "check-links")
+        self.assertTrue(os.path.exists(os.path.join(hdir, "SKILL.md")))
+        self.assertTrue(os.path.exists(os.path.join(hdir, "helper.py")))
+        with open(os.path.join(hdir, "SKILL.md"), encoding="utf-8") as fh:
+            self.assertIn("Check every URL resolves", fh.read())
+        out = subprocess.run([sys.executable, os.path.join(hdir, "helper.py")], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0)
+        self.assertIn("Check every URL", out.stdout)
+        st = self.state()
+        self.assertEqual(len(st["family"]), 1)
+        self.assertEqual(st["family"][0]["slug"], "check-links")
+        # idempotent
+        r = self.partner("spawn-helper", "Check Links", "--from-lesson", "Check every URL resolves before citing it")
+        self.assertEqual(len(self.state()["family"]), 1)
+        r = self.partner("spawn-helper", "x", "--from-lesson", "short", check=False)
+        self.assertNotEqual(r.returncode, 0)
+
+
+class TestClaudeHooks(Base):
+    def post(self, command, response, sid="s1", event="PostToolUse", tool="Bash"):
+        return self.hook({"session_id": sid, "transcript_path": "", "cwd": self.proj, "hook_event_name": event,
+                          "tool_name": tool, "tool_input": {"command": command}, "tool_response": response})
+
+    def stop(self, transcript, sid="s1", event="Stop"):
+        return self.hook({"session_id": sid, "transcript_path": transcript, "cwd": self.proj,
+                          "hook_event_name": event, "stop_hook_active": False})
+
+    def test_pass_and_tokens(self):
+        self.partner("init", "--agent", "claude")
+        tr = self.write_transcript("t1.jsonl", [
+            ("m1", {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 1000,
+                    "cache_creation_input_tokens": 200}),
+            ("m1", {"input_tokens": 100, "output_tokens": 80, "cache_read_input_tokens": 1000,
+                    "cache_creation_input_tokens": 200}),  # streamed duplicate id
+            ("m2", {"input_tokens": 20, "output_tokens": 40, "cache_read_input_tokens": 1300,
+                    "cache_creation_input_tokens": 0}),
+        ])
+        self.hook({"session_id": "s1", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Edit",
+                   "tool_input": {"file_path": "a.py"}, "tool_response": {"ok": True}})
+        self.post("python -m pytest -q", {"stdout": "............\n===== 12 passed in 0.30s =====", "stderr": "",
+                                          "interrupted": False})
+        self.stop(tr)
+        st = self.state()
+        self.assertEqual(st["tasks"], 1)
+        last = st["history"][-1]
+        self.assertEqual(last["source"], "hook")
+        self.assertEqual(last["type"], "win")
+        self.assertEqual(last["xp"], 20)  # base 8 + first shot 7 + verified 5
+        m = st["metrics"][-1]
+        self.assertEqual(m["source"], "hook")
+        self.assertTrue(m["verified"])
+        self.assertEqual(m["tokens"]["input_tokens"], 120)
+        self.assertEqual(m["tokens"]["output_tokens"], 120)
+        self.assertEqual(m["tokens"]["cache_read_input_tokens"], 2300)
+        self.assertEqual(m["tokens"]["cache_creation_input_tokens"], 200)
+        self.assertEqual(m["tokens"]["total"], 2740)
+        sess = self.sessions()["claude-s1.json"]
+        self.assertEqual(sess["last_turn"]["last_verification_summary"], "12/12 passed")
+        # SessionEnd right after Stop must not double count
+        self.stop(tr, event="SessionEnd")
+        self.assertEqual(self.state()["tasks"], 1)
+
+    def test_second_turn_token_delta_and_efficiency(self):
+        self.partner("init", "--agent", "claude")
+        tr1 = self.write_transcript("a.jsonl", [("m1", {"input_tokens": 1000, "output_tokens": 1000,
+                                                        "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})])
+        self.post("pytest", {"stdout": "3 passed in 0.1s"})
+        self.stop(tr1)
+        tr2 = self.write_transcript("a.jsonl", [("m1", {"input_tokens": 1000, "output_tokens": 1000,
+                                                        "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}),
+                                                ("m2", {"input_tokens": 500, "output_tokens": 500,
+                                                        "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})])
+        self.post("pytest", {"stdout": "3 passed in 0.1s"})
+        self.stop(tr2)
+        st = self.state()
+        self.assertEqual(st["tasks"], 2)
+        m = st["metrics"][-1]
+        self.assertEqual(m["tokens_turn"], 1000)
+        self.assertEqual(m["baseline_tokens"], 2000)
+        self.assertEqual(m["token_delta_pct"], -50.0)
+        self.assertTrue(m["efficient"])
+        self.assertEqual(st["history"][-1]["xp"], 25)
+        mm = json.loads(self.partner("metrics", "--json").stdout)
+        self.assertEqual(mm["hook_scored_turns"], 2)
+        self.assertEqual(mm["hook_share_pct"], 100.0)
+
+    def test_failed_verification(self):
+        self.partner("init", "--agent", "claude")
+        self.post("pytest -q", {"stdout": "=== 2 failed, 10 passed in 0.4s ==="})
+        self.stop("")
+        st = self.state()
+        self.assertEqual(st["history"][-1]["type"], "mistake")
+        self.assertEqual(st["history"][-1]["kind"], "bug")
+        self.assertEqual(st["history"][-1]["source"], "hook")
+
+    def test_nonzero_exit_code_and_repeated_error(self):
+        self.partner("init", "--agent", "claude")
+        for _ in range(2):
+            self.post("npm run buld", {"stdout": "", "stderr": "npm ERR! missing script: buld", "exit_code": 1})
+        self.stop("")
+        st = self.state()
+        self.assertEqual(st["history"][-1]["kind"], "repeated")
+        m = st["metrics"][-1]
+        self.assertEqual(m["tool_errors"], 2)
+        self.assertEqual(m["repeated_errors"], 1)
+
+    def test_edit_without_verification_is_unverified(self):
+        self.partner("init", "--agent", "claude")
+        self.hook({"session_id": "s1", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Write",
+                   "tool_input": {"file_path": "a.py", "content": "x"}, "tool_response": "ok"})
+        self.stop("")
+        self.assertEqual(self.state()["history"][-1]["kind"], "unverified")
+
+    def test_no_activity_not_scored_and_no_state(self):
+        self.stop("")
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".agent-girlfriend", "state.json")))
+        self.partner("init", "--agent", "claude")
+        self.stop("")
+        self.assertEqual(self.state()["tasks"], 0)
+
+    def test_never_crashes(self):
+        for payload in ["", "not json", "[]", "null", "{}", '{"hook_event_name": 5}',
+                        '{"hook_event_name":"PostToolUse","tool_input":"str","tool_response":[1,2]}',
+                        '{"hook_event_name":"Stop","transcript_path":"/nonexistent/x.jsonl"}']:
+            self.hook(payload)
+        r = subprocess.run([sys.executable, HOOK], stdin=subprocess.DEVNULL, capture_output=True, env=self.env)
+        self.assertEqual(r.returncode, 0)
+
+
+class TestCursorHooks(Base):
+    def base(self, event, **kw):
+        p = {"conversation_id": "conv-1", "generation_id": "gen-1", "hook_event_name": event,
+             "cursor_version": "2.0", "workspace_roots": [self.proj], "transcript_path": None}
+        p.update(kw)
+        return p
+
+    def test_cursor_shell_pass(self):
+        self.partner("init", "--agent", "cursor")
+        tr = self.write_transcript("c.jsonl", [("c1", {"input_tokens": 300, "output_tokens": 100,
+                                                       "cache_read_input_tokens": 50, "cache_creation_input_tokens": 0})])
+        self.hook(self.base("afterFileEdit", file_path=os.path.join(self.proj, "a.ts"),
+                            edits=[{"old_string": "a", "new_string": "b"}]))
+        self.hook(self.base("afterShellExecution", command="npx vitest run",
+                            output=" Test Files  1 passed (1)\n      Tests  8 passed (8)", duration=900, sandbox=False))
+        p = self.base("stop", status="completed", loop_count=0)
+        p["transcript_path"] = tr
+        self.hook(p)
+        st = self.state()
+        self.assertEqual(st["tasks"], 1)
+        self.assertEqual(st["history"][-1]["source"], "hook")
+        self.assertEqual(st["history"][-1]["type"], "win")
+        self.assertTrue(st["metrics"][-1]["verified"])
+        self.assertEqual(st["metrics"][-1]["tokens"]["total"], 450)
+        self.assertIn("cursor-conv-1.json", self.sessions())
+
+    def test_cursor_shell_failure_from_output(self):
+        self.partner("init", "--agent", "cursor")
+        self.hook(self.base("afterShellExecution", command="cargo test",
+                            output="test result: FAILED. 1 failed; 3 passed", duration=10, sandbox=False))
+        self.hook(self.base("stop", status="completed", loop_count=0))
+        st = self.state()
+        self.assertEqual(st["history"][-1]["kind"], "bug")
+
+    def test_cursor_generic_error_and_exit_code(self):
+        self.partner("init", "--agent", "cursor")
+        self.hook(self.base("afterShellExecution", command="./missing.sh",
+                            output="bash: ./missing.sh: No such file or directory", duration=1, sandbox=False))
+        self.hook(self.base("afterShellExecution", command="make deploy", output="boom", exit_code=2,
+                            duration=1, sandbox=False))
+        self.hook(self.base("afterFileEdit", file_path=os.path.join(self.proj, "a.ts"), edits=[]))
+        self.hook(self.base("stop", status="completed", loop_count=0))
+        m = self.state()["metrics"][-1]
+        self.assertEqual(m["tool_errors"], 2)
+        self.assertEqual(m["source"], "hook")
+
+    def test_cursor_aborted_stop_not_scored(self):
+        self.partner("init", "--agent", "cursor")
+        self.hook(self.base("afterShellExecution", command="pytest", output="1 passed", duration=1))
+        self.hook(self.base("stop", status="aborted", loop_count=0))
+        self.assertEqual(self.state()["tasks"], 0)
+        self.hook(self.base("stop", status="completed", loop_count=0))
+        self.assertEqual(self.state()["tasks"], 1)
+
+
+class TestInstallHooks(Base):
+    def run_install(self, *args, cwd=None):
+        r = subprocess.run(["bash", INSTALL] + list(args), capture_output=True, text=True, env=self.env,
+                           cwd=cwd or self.tmp)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def read(self, p):
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def count_ours(self, data):
+        n = 0
+        for ev, lst in (data.get("hooks") or {}).items():
+            for e in lst:
+                if "hooks" in e:
+                    n += sum(1 for h in e["hooks"] if "agent-girlfriend" in h.get("command", ""))
+                elif "agent-girlfriend" in e.get("command", ""):
+                    n += 1
+        return n
+
+    def test_claude_hooks_idempotent_preserve_uninstall(self):
+        cdir = os.path.join(self.home, ".claude")
+        os.makedirs(cdir)
+        original = {"model": "opus", "permissions": {"allow": ["Bash(ls)"]},
+                    "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}],
+                              "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard"}]}]}}
+        sp = os.path.join(cdir, "settings.json")
+        with open(sp, "w") as fh:
+            json.dump(original, fh)
+        self.run_install("--claude", "--hooks")
+        d = self.read(sp)
+        self.assertEqual(d["model"], "opus")
+        self.assertEqual(d["permissions"], {"allow": ["Bash(ls)"]})
+        self.assertEqual(d["hooks"]["PreToolUse"], original["hooks"]["PreToolUse"])
+        self.assertIn({"hooks": [{"type": "command", "command": "echo mine"}]}, d["hooks"]["Stop"])
+        for ev in ("PostToolUse", "Stop", "SessionEnd"):
+            self.assertIn(ev, d["hooks"])
+        self.assertEqual(self.count_ours(d), 3)
+        self.assertTrue(os.path.exists(os.path.join(cdir, "skills", "agent-girlfriend", "scripts", "hook.py")))
+        self.assertTrue(os.path.exists(sp + ".agent-girlfriend.bak"))
+        self.run_install("--claude", "--hooks")
+        self.assertEqual(self.count_ours(self.read(sp)), 3)
+        # installed hook command actually runs
+        cmd = d["hooks"]["Stop"][-1]["hooks"][0]["command"]
+        r = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.run_install("--claude", "--uninstall")
+        d = self.read(sp)
+        self.assertEqual(d, original)
+        self.assertFalse(os.path.exists(os.path.join(cdir, "skills", "agent-girlfriend")))
+
+    def test_cursor_hooks(self):
+        cdir = os.path.join(self.home, ".cursor")
+        os.makedirs(cdir)
+        hp = os.path.join(cdir, "hooks.json")
+        original = {"version": 1, "hooks": {"afterShellExecution": [{"command": "./mine.sh"}],
+                                            "beforeReadFile": [{"command": "./guard.sh"}]}}
+        with open(hp, "w") as fh:
+            json.dump(original, fh)
+        self.run_install("--cursor", "--hooks")
+        d = self.read(hp)
+        self.assertEqual(d["version"], 1)
+        self.assertEqual(d["hooks"]["beforeReadFile"], original["hooks"]["beforeReadFile"])
+        self.assertIn({"command": "./mine.sh"}, d["hooks"]["afterShellExecution"])
+        for ev in ("afterShellExecution", "afterFileEdit", "stop"):
+            self.assertTrue(any("agent-girlfriend" in e["command"] for e in d["hooks"][ev]))
+        self.assertEqual(self.count_ours(d), 3)
+        self.run_install("--cursor", "--hooks")
+        self.assertEqual(self.count_ours(self.read(hp)), 3)
+        self.run_install("--cursor", "--uninstall")
+        self.assertEqual(self.read(hp), original)
+
+    def test_project_and_all_hooks(self):
+        proj = os.path.join(self.tmp, "work")
+        os.makedirs(proj)
+        self.run_install("--project", "--hooks", cwd=proj)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 3)
+        self.assertTrue(os.path.exists(os.path.join(proj, ".claude", "skills", "agent-girlfriend", "SKILL.md")))
+        self.run_install("--project", "--uninstall", cwd=proj)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 0)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 0)
+        self.run_install("--all", "--hooks")
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".cursor", "hooks.json"))), 3)
+        self.run_install("--all", "--uninstall")
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 0)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".cursor", "hooks.json"))), 0)
+
+    def test_invalid_json_left_untouched(self):
+        cdir = os.path.join(self.home, ".claude")
+        os.makedirs(cdir)
+        sp = os.path.join(cdir, "settings.json")
+        with open(sp, "w") as fh:
+            fh.write("{ not json")
+        self.run_install("--claude", "--hooks")
+        with open(sp) as fh:
+            self.assertEqual(fh.read(), "{ not json")
+
+    def test_plain_install_without_hooks(self):
+        self.run_install("--claude")
+        self.assertTrue(os.path.exists(os.path.join(self.home, ".claude", "skills", "agent-girlfriend", "SKILL.md")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "settings.json")))
+
+
+class TestIntroAndDashboard(Base):
+    def test_intro_fast(self):
+        r = self.partner("intro", "--fast")
+        self.assertIn("How Claude met Claudia", r.stdout)
+        self.assertIn("saved 31% tokens", r.stdout)
+        self.assertNotIn("\033[", r.stdout)
+        self.partner("init", "--agent", "cursor")
+        r = self.partner("intro", "--fast")
+        self.assertIn("How Cursor met Clara", r.stdout)
+        r = self.partner("intro")  # non-TTY -> instant fallback
+        self.assertEqual(r.returncode, 0)
+
+    def test_dashboard_export(self):
+        self.partner("init", "--agent", "claude")
+        self.partner("win", "--verified")
+        out = os.path.join(self.tmp, "dash", "test_dash.html")
+        r = self.partner("dashboard", "--export", out)
+        self.assertIn("Exported", r.stdout)
+        with open(out, encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("Replay Intro", html)
+        self.assertIn("Skip", html)
+        self.assertIn("Claudia", html)
+        self.assertIn('"state"', html)
+        self.assertNotIn("__DATA__", html)
+        self.assertNotIn("<\/script>\n<script>\n(function", html.split('application/json">')[1][:20000].replace("<\\/script>", ""))
+
+    def test_api_state_live(self):
+        self.partner("init", "--agent", "claude")
+        sys.path.insert(0, SCRIPTS)
+        import dashboard
+        httpd = dashboard.make_server(self.proj, 0)
+        port = httpd.server_address[1]
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:{0}/api/state".format(port), timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                data = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(data["state"]["partner"], "Claudia")
+            self.assertIn("metrics", data)
+            self.assertIn("token_series", data)
+            with urllib.request.urlopen("http://127.0.0.1:{0}/".format(port), timeout=5) as r:
+                self.assertEqual(r.status, 200)
+                self.assertIn(b"agent-girlfriend", r.read())
+            # live update after a hook-scored turn
+            self.partner("win", "--verified")
+            with urllib.request.urlopen("http://127.0.0.1:{0}/api/state".format(port), timeout=5) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            self.assertEqual(data["state"]["wins"], 1)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

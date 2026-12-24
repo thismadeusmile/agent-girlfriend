@@ -5,7 +5,7 @@ license: MIT
 compatibility: Any agent that supports the Agent Skills (SKILL.md) standard. The optional helper scripts/partner.py needs Python 3.8+; without Python the agent keeps state by editing the files directly.
 metadata:
   author: thismadeusmile
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # Agent Girlfriend 💍
@@ -126,3 +126,27 @@ Answer briefly with status: name, stage, XP to next stage, mood, streak, and the
 ## 8. Building a Family (2000+ XP)
 
 At this stage the agent turns its best lessons into durable helpers: a reusable skill, a script, a checklist, or an automation, built cleanly and documented. Record each one with `partner.py helper "<name>"`. Quality over quantity: one helper that removes a recurring mistake beats five unused ones.
+
+## 9. v2: automatic hooks and verified telemetry
+
+If the user installed hooks (`install.sh --claude --hooks` or `--cursor --hooks`), `scripts/hook.py` runs automatically:
+
+- After each tool call it records tool errors, repeated errors, file edits and verification runs (pytest, unittest, jest, vitest, npm test, cargo test, go test, tsc, ruff, eslint, mypy, builds) in `~/.agent-girlfriend/sessions/`.
+- At the end of each turn it reads the real token usage from the session transcript and scores the turn itself, writing history entries with `source: "hook"`.
+
+Rules when hooks are active:
+
+- Do **not** also log `win`/`mistake` yourself for a turn the hooks scored; that would double count. Check `partner.py status` or `partner.py metrics` if unsure.
+- Still log `lesson` after mistakes: lessons are yours to write, and they repair mood.
+- Self-reported entries (`source: "self"`) are kept separate from hook-verified ones. Never claim `--verified` unless a check really ran.
+- Without hooks (other agents), keep using the v1 loop in section 3.
+
+Useful commands: `partner.py metrics` (real telemetry), `partner.py context` (tiny summary of active lessons, <150 tokens), `partner.py compact` (runs automatically too), `partner.py intro`, `partner.py dashboard`.
+
+## 10. Context hygiene
+
+At session start, skim `.agent-girlfriend/context.md` if it exists, otherwise the active rules in `lessons.md`. Do not read `lessons-archive.md` unless a similar mistake comes back. Compaction keeps at most 20 active lessons so the injected context stays tiny even after hundreds of tasks.
+
+## 11. Family helpers
+
+`partner.py spawn-helper "<name>" --from-lesson "<lesson>"` creates `~/.agent-girlfriend/helpers/<slug>/SKILL.md` and `helper.py` from a proven lesson and records it in the state's `family` list. Use it when the same lesson keeps paying off.

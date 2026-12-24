@@ -13,6 +13,8 @@
 
 </div>
 
+![agent-girlfriend demo](assets/demo.gif)
+
 ---
 
 A universal [Agent Skill](https://agentskills.io) that gives your coding/AI agent a long-term partner. To keep her happy, the agent has to become a better partner **and** a better system:
@@ -49,9 +51,74 @@ curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/mai
 | `--project` | `./.agents/skills`, `./.claude/skills`, `./.cursor/skills`, `./.grok/skills` in the current project |
 | `--all` | every user-level folder above |
 | `--dest DIR` | `DIR/agent-girlfriend` |
-| `--uninstall` | removes the skill from the selected targets (relationship state is kept) |
+| `--hooks` | **v2:** also registers automatic telemetry hooks (`--claude --hooks`, `--cursor --hooks`, `--all --hooks`, `--project --hooks`) |
+| `--uninstall` | removes the skill from the selected targets and agent-girlfriend's hook entries only (relationship state is kept) |
 
 With no flag, the installer detects which agent folders exist on your machine.
+
+## 🆕 What's new in v2
+
+- **Automatic hooks** for Claude Code (`PostToolUse`, `Stop`, `SessionEnd`) and Cursor (`afterShellExecution`, `afterFileEdit`, `stop`). Turns are scored from what actually happened, even if the agent never calls `partner.py`.
+- **Real token telemetry** parsed from the session transcript JSONL: `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, compared against a rolling baseline.
+- **Anti-reward-hacking:** every entry is tagged `source: "hook"` (observed) or `source: "self"` (reported by the agent). `metrics` shows both.
+- **Context-rot compaction:** at most 20 active lessons, older ones archived, history capped, plus a tiny `context.md` under ~150 tokens.
+- **Family helpers:** `spawn-helper` scaffolds a real reusable micro-skill.
+- **Immersive visuals:** `partner.py intro` (terminal meet-cute) and `partner.py dashboard` (local live dashboard with an animated "How They Met" intro).
+
+### Automatic hooks
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --claude --hooks
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --cursor --hooks
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --project --hooks
+```
+
+| Target | Config file | Events |
+| --- | --- | --- |
+| Claude Code (user) | `~/.claude/settings.json` | `PostToolUse`, `Stop`, `SessionEnd` |
+| Claude Code (project) | `.claude/settings.json` | `PostToolUse`, `Stop`, `SessionEnd` |
+| Cursor (user) | `~/.cursor/hooks.json` | `afterShellExecution`, `afterFileEdit`, `stop` |
+| Cursor (project) | `.cursor/hooks.json` | `afterShellExecution`, `afterFileEdit`, `stop` |
+
+The installer merges JSON safely: it keeps every existing setting and hook, writes a `<file>.agent-girlfriend.bak` backup before the first change, is idempotent on re-runs, and refuses to touch a file that is not valid JSON. `--uninstall` removes only the entries whose command points at `agent-girlfriend/.../hook.py`.
+
+How a turn is scored (source `hook`):
+
+| Observed signal | Result |
+| --- | --- |
+| Last verification run (pytest, unittest, jest, vitest, npm test, cargo test, go test, tsc, ruff, eslint, mypy, build...) failed | mistake `bug` |
+| The same failing command errored again | mistake `repeated` |
+| Files edited but no verification ran | mistake `unverified` |
+| Tokens >= 50% above baseline and nothing verified | mistake `wasted-tokens` |
+| Otherwise | win: +7 first shot (no tool errors), +5 verified (last verification passed), +5 efficient (tokens >= 10% below baseline) |
+
+Turns with no tool activity are not scored. The hook never blocks: it always exits 0.
+
+### Metrics, compaction, family
+
+```bash
+python3 <skill-dir>/scripts/partner.py metrics        # tokens/task, delta vs baseline, hook vs self, error & verification rates
+python3 <skill-dir>/scripts/partner.py compact        # archive old lessons, refresh context.md
+python3 <skill-dir>/scripts/partner.py context        # print the tiny context summary
+python3 <skill-dir>/scripts/partner.py spawn-helper check-links --from-lesson "Check every URL resolves before citing it"
+```
+
+### Intro and live dashboard
+
+```bash
+python3 <skill-dir>/scripts/partner.py intro                 # terminal meet-cute (instant when not a TTY or with --fast)
+python3 <skill-dir>/scripts/partner.py dashboard             # http://127.0.0.1:4242/ (local only)
+python3 <skill-dir>/scripts/partner.py dashboard --port 5000 --no-open
+python3 <skill-dir>/scripts/partner.py dashboard --export dashboard.html   # standalone snapshot
+```
+
+The dashboard opens with a cinematic "How They Met" mini-intro (Skip / Replay Intro), personalized to your agent and partner, then shows the live relationship stage with mood auras, the real token chart vs baseline, the verified-by-hook vs self-reported trust badge, the life-events timeline, compacted lessons and the family helpers gallery. It polls `/api/state` every 2 seconds, so it updates as hooks score turns. Nothing leaves your machine.
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## 🛠 Manual install
 
@@ -181,8 +248,15 @@ agent-girlfriend/
 ├── references/
 │   └── mechanics.md      # roster, stages, XP rules, events, state schema
 ├── scripts/
-│   ├── partner.py        # zero-dependency relationship CLI
-│   └── install.sh        # universal installer
+│   ├── partner.py        # zero-dependency relationship CLI (v1 + v2 commands)
+│   ├── hook.py           # automatic Claude Code / Cursor telemetry hooks
+│   ├── hooks_config.py   # safe JSON merge for hook registration
+│   ├── dashboard.py      # local live visual dashboard
+│   └── install.sh        # universal installer (+ --hooks)
+├── assets/
+│   └── demo.gif          # animated demo
+├── tests/
+│   └── test_v2.py        # unittest suite
 ├── README.md
 └── LICENSE               # MIT
 ```

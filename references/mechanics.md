@@ -177,3 +177,54 @@ partner.py rename NAME
 partner.py mode quiet|normal|expressive
 Global: --dir PATH (project folder holding .agent-girlfriend/), or env AGENT_GIRLFRIEND_DIR
 ```
+
+## v2: hooks, telemetry and anti-gaming
+
+### Session telemetry
+
+`scripts/hook.py` stores per-session signals in `~/.agent-girlfriend/sessions/<agent>-<session>.json` (override base dir with `AGENT_GIRLFRIEND_HOME`). Sessions older than 14 days are cleaned up on `SessionEnd`.
+
+Per turn it counts: `tool_calls`, `tool_errors`, `repeated_errors`, `verification_runs`, `verification_passes`, `verification_fails`, `last_verification`, `file_edits`.
+
+Errors are detected from non-zero exit codes (`exit_code`, `exitCode`, `returncode`, "exit code N" in output), error flags (`is_error`, `PostToolUseFailure`, `error_message`) and error text (tracebacks, "command not found", "No such file or directory", ...). A failing verification is a failed check even without an exit code (e.g. "2 failed" in pytest output).
+
+### Token usage
+
+On `Stop` / `SessionEnd` / `stop`, the transcript JSONL (`transcript_path`; fallback: the session's Claude Code transcript under `~/.claude/projects/`) is parsed for `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`. Streamed duplicates of the same message id are counted once. The per-turn value is the increase since the previous scored turn. If no transcript is available, token fields are simply absent and efficiency is not awarded.
+
+Baseline = average tokens/turn of the previous (up to 10) scored turns in the session.
+
+### Hook scoring
+
+| Condition (first match wins) | Outcome |
+| --- | --- |
+| last verification failed | mistake `bug` (-6) |
+| repeated error | mistake `repeated` (-8) |
+| file edits and no verification run | mistake `unverified` (-5) |
+| tokens >= +50% vs baseline and not verified | mistake `wasted-tokens` (-3) |
+| otherwise | win +8, +7 if no tool errors and no failed verification, +5 if last verification passed, +5 if tokens <= -10% vs baseline |
+
+Hook entries carry `source: "hook"`. Manual `win`/`mistake` entries carry `source: "self"`.
+
+### Metrics (`partner.py metrics`)
+
+Rolling average tokens/task (last 10 hook turns), baseline (previous window), delta vs baseline, hook-scored vs self-reported counts and hook share, verified rate for hook vs self-reported entries, verification rate, tool error rate, repeated errors, hook wins/mistakes.
+
+### Compaction
+
+- `lessons.md` keeps at most 20 active lessons; older lessons move to `lessons-archive.md` as one line each.
+- `history` keeps the last 20 entries; `metrics` keeps the last 200 samples.
+- `context.md` is regenerated with partner, stage, mood, XP and the latest lessons, kept under ~150 tokens.
+- Runs automatically after scoring when active lessons exceed 20 or every 10 tasks, and manually with `partner.py compact`.
+
+### Family helpers
+
+`spawn-helper NAME --from-lesson TEXT` writes `~/.agent-girlfriend/helpers/<slug>/SKILL.md` + `helper.py` and appends `{name, slug, path, from_lesson, created_at}` to `family` in `state.json`. +10 XP only at 2000+ XP, like `helper`.
+
+### v2 state fields
+
+`metrics` (telemetry samples), `family` (spawned helpers), `compaction` (`runs`, `archived_lessons`, `last_at`), and `source` on each history entry. v1 state files are migrated on load without losing progress.
+
+### Visuals
+
+`partner.py intro [--fast]` plays the terminal meet-cute. `partner.py dashboard [--port 4242] [--no-open] [--export PATH]` serves the local dashboard on 127.0.0.1 with `/api/state` for live polling.

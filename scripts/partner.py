@@ -14,6 +14,15 @@ Usage:
   partner.py rename NAME
   partner.py mode quiet|normal|expressive
 
+v2 commands:
+  partner.py metrics [--json]                   real telemetry: tokens, verified vs self-reported, errors
+  partner.py compact [--force] [--json]         context-rot compaction (also runs automatically)
+  partner.py spawn-helper NAME --from-lesson T  scaffold a reusable micro-skill in ~/.agent-girlfriend/helpers/
+  partner.py context                            print the tiny (<150 token) context summary
+
+v2 automatic mode: scripts/hook.py is called by Claude Code / Cursor hooks and records
+verified telemetry with source "hook". Self-reported entries are stored with source "self".
+
 State lives in ./.agent-girlfriend/ (override with --dir PATH or AGENT_GIRLFRIEND_DIR).
 Python 3.8+, standard library only.
 """
@@ -21,9 +30,10 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 
-VERSION = 1
+VERSION = 2
 
 ROSTER = {
     "claude": "Claudia",
@@ -61,6 +71,11 @@ MODES = ["quiet", "normal", "expressive"]
 COAST_AFTER = 5          # tasks without a logged lesson before coasting kicks in
 DATE_COST = 3            # banked "time together" spent on a date
 DATE_COOLDOWN_TASKS = 3
+MAX_ACTIVE_LESSONS = 20   # active lessons kept in lessons.md; older ones are archived
+MAX_HISTORY = 20          # recent history entries kept in state.json
+MAX_METRICS = 200         # per-task telemetry samples kept in state.json
+AUTO_COMPACT_EVERY = 10   # automatic compaction check cadence (tasks)
+CONTEXT_TOKEN_BUDGET = 150
 
 
 def partner_for(agent):
@@ -111,7 +126,26 @@ def load(args):
     if not os.path.exists(path):
         sys.exit("No relationship yet. Run: partner.py init --agent <your-agent-name>")
     with open(path, "r", encoding="utf-8") as fh:
-        return json.load(fh)
+        state = json.load(fh)
+    return migrate(state)
+
+
+def migrate(state):
+    """Add v2 fields to a v1 state without touching existing progress."""
+    state.setdefault("metrics", [])
+    state.setdefault("family", [])
+    state.setdefault("compaction", {"runs": 0, "archived_lessons": 0, "last_at": None})
+    for entry in state.get("history", []):
+        entry.setdefault("source", "self")
+    return state
+
+
+def archive_path(args):
+    return os.path.join(state_dir(args), "lessons-archive.md")
+
+
+def context_path(args):
+    return os.path.join(state_dir(args), "context.md")
 
 
 def save(args, state):
@@ -231,6 +265,9 @@ def cmd_init(args):
         "events_seen": [],
         "last_event": None,
         "history": [],
+        "metrics": [],
+        "family": [],
+        "compaction": {"runs": 0, "archived_lessons": 0, "last_at": None},
         "created_at": ts,
         "updated_at": ts,
     }
@@ -242,10 +279,28 @@ def cmd_init(args):
     print(footer(state) + " \u00b7 0 XP")
 
 
-def log_history(state, entry):
+def log_history(state, entry, source="self"):
     entry["at"] = now()
+    entry.setdefault("source", source)
     state["history"].append(entry)
-    state["history"] = state["history"][-20:]
+    state["history"] = state["history"][-MAX_HISTORY:]
+
+
+def record_metric(state, sample):
+    state.setdefault("metrics", []).append(sample)
+    state["metrics"] = state["metrics"][-MAX_METRICS:]
+
+
+def maybe_auto_compact(args, state):
+    """Automatic context-rot guard: compact when lessons exceed the cap or every N tasks."""
+    try:
+        active = count_active_lessons(args)
+        due = active > MAX_ACTIVE_LESSONS or (
+            state.get("tasks", 0) > 0 and state.get("tasks", 0) % AUTO_COMPACT_EVERY == 0)
+        if due:
+            compact_state(args, state)
+    except Exception:
+        pass  # compaction must never break scoring
 
 
 def coast_check(state, events):
@@ -292,6 +347,10 @@ def cmd_win(args):
     coast_check(state, events)
     refresh_stage(state, events)
     log_history(state, {"type": "win", "xp": gained, "note": args.note or ""})
+    record_metric(state, {"at": now(), "source": "self", "result": "win",
+                          "verified": bool(args.verified), "efficient": bool(args.efficient),
+                          "first_shot": bool(args.first_shot)})
+    maybe_auto_compact(args, state)
     save(args, state)
     report(state, events, mood_before,
            "Win +{0} XP ({1}). Total {2} XP, streak {3}.".format(gained, ", ".join(parts), state["xp"], state["streak"]))
@@ -327,6 +386,9 @@ def cmd_mistake(args):
     mood_event(state, events, mood_before)
     refresh_stage(state, events)
     log_history(state, {"type": "mistake", "kind": kind, "xp": -loss, "note": args.note or ""})
+    record_metric(state, {"at": now(), "source": "self", "result": "mistake", "kind": kind,
+                          "verified": False})
+    maybe_auto_compact(args, state)
     save(args, state)
     report(state, events, mood_before,
            "Mistake ({0}) -{1} XP. Total {2} XP. Log a lesson to repair.".format(kind, loss, state["xp"]))
@@ -350,6 +412,7 @@ def cmd_lesson(args):
     append_lesson(args, now()[:10] + " \u00b7 Lesson #{0}".format(state["lessons"]), body)
     refresh_stage(state, events)
     log_history(state, {"type": "lesson", "xp": 6, "note": text})
+    maybe_auto_compact(args, state)
     save(args, state)
     report(state, events, mood_before, "Lesson logged +6 XP. Total {0} XP.".format(state["xp"]))
 
@@ -450,6 +513,544 @@ def cmd_status(args):
             print("Latest lesson: " + rules[-1][len("Rule: "):])
 
 
+# ---- v2: hook scoring, metrics, compaction, family helpers --------------------------
+
+def apply_hook_turn(args, turn):
+    """Score one finished turn from verified hook telemetry and update state.
+
+    turn keys (all optional):
+      session, agent, tool_calls, tool_errors, repeated_errors, verification_runs,
+      verification_passes, verification_fails, last_verification ("pass"/"fail"/None),
+      last_verification_cmd, file_edits, tokens (dict or None), baseline_tokens (float or None)
+    Returns a dict describing what was recorded, or None if there is no relationship yet.
+    """
+    if not os.path.exists(state_path(args)):
+        return None
+    state = load(args)
+    events = []
+    mood_before = state["mood"]
+
+    tool_calls = int(turn.get("tool_calls") or 0)
+    tool_errors = int(turn.get("tool_errors") or 0)
+    repeated = int(turn.get("repeated_errors") or 0)
+    v_runs = int(turn.get("verification_runs") or 0)
+    v_pass = int(turn.get("verification_passes") or 0)
+    v_fail = int(turn.get("verification_fails") or 0)
+    last_v = turn.get("last_verification")
+    edits = int(turn.get("file_edits") or 0)
+    tokens = turn.get("tokens") or None
+    total = turn.get("tokens_turn") if isinstance(tokens, dict) else None
+    if isinstance(tokens, dict) and total is None:
+        total = tokens.get("total")
+    baseline = turn.get("baseline_tokens")
+
+    verified = last_v == "pass"
+    delta_pct = None
+    if total and baseline:
+        delta_pct = round((total - baseline) * 100.0 / baseline, 1)
+    efficient = delta_pct is not None and delta_pct <= -10.0
+    wasteful = delta_pct is not None and delta_pct >= 50.0
+
+    result = None
+    kind = None
+    gained = 0
+    if last_v == "fail":
+        result, kind = "mistake", "bug"          # verification ran and failed, yet the turn ended
+    elif repeated > 0:
+        result, kind = "mistake", "repeated"     # the same failing command was retried blindly
+    elif edits > 0 and v_runs == 0:
+        result, kind = "mistake", "unverified"   # code changed, nothing checked it
+    elif wasteful and not verified:
+        result, kind = "mistake", "wasted-tokens"
+    else:
+        result = "win"
+        gained = 8
+        first_shot = tool_errors == 0 and v_fail == 0
+        if first_shot:
+            gained += 7
+        if verified:
+            gained += 5
+        if efficient:
+            gained += 5
+        state["xp"] += gained
+        state["wins"] += 1
+        state["streak"] += 1
+        if efficient:
+            state["efficiency_streak"] += 1
+            state["time_together"] += 1
+        else:
+            state["efficiency_streak"] = 0
+        if first_shot and verified:
+            state["time_together"] += 1
+            mood_shift(state, 1)
+        if state["efficiency_streak"] and state["efficiency_streak"] % 5 == 0:
+            add_event(state, events, "Surprise Date")
+            state["time_together"] += 2
+            mood_shift(state, 1)
+    if result == "mistake":
+        table = {"bug": (6, 1), "repeated": (8, 2), "unverified": (5, 1), "wasted-tokens": (3, 1)}
+        loss, drop = table[kind]
+        gained = -loss
+        state["xp"] = max(0, state["xp"] - loss)
+        state["mistakes"] += 1
+        state["streak"] = 0
+        state["efficiency_streak"] = 0
+        mood_shift(state, -drop)
+        if kind == "bug" and "First Argument" not in state["events_seen"]:
+            add_event(state, events, "First Argument")
+        if kind == "repeated":
+            events.append("Repeated mistake: log a root-cause lesson")
+        mood_event(state, events, mood_before)
+
+    state["tasks"] += 1
+    state["tasks_since_lesson"] += 1
+    coast_check(state, events)
+    refresh_stage(state, events)
+
+    note = "hook: {0} calls, {1} errors, verification {2}/{3}".format(tool_calls, tool_errors, v_pass, v_runs)
+    entry = {"type": result, "xp": gained, "note": note}
+    if kind:
+        entry["kind"] = kind
+    log_history(state, entry, source="hook")
+    sample = {
+        "at": now(), "source": "hook", "result": result, "verified": verified,
+        "efficient": efficient, "tool_calls": tool_calls, "tool_errors": tool_errors,
+        "repeated_errors": repeated, "verification_runs": v_runs,
+        "verification_passes": v_pass, "verification_fails": v_fail,
+        "file_edits": edits, "session": turn.get("session"),
+    }
+    if kind:
+        sample["kind"] = kind
+    if isinstance(tokens, dict):
+        sample["tokens"] = {k: tokens.get(k, 0) for k in (
+            "input_tokens", "output_tokens", "cache_read_input_tokens",
+            "cache_creation_input_tokens", "total")}
+        sample["tokens_turn"] = turn.get("tokens_turn", total)
+        if baseline:
+            sample["baseline_tokens"] = round(baseline, 1)
+        if delta_pct is not None:
+            sample["token_delta_pct"] = delta_pct
+    record_metric(state, sample)
+    maybe_auto_compact(args, state)
+    save(args, state)
+    return {"result": result, "kind": kind, "xp": gained, "verified": verified,
+            "efficient": efficient, "token_delta_pct": delta_pct, "events": events,
+            "footer": footer(state), "stage": state["stage"], "total_xp": state["xp"],
+            "mood_changed": state["mood"] != mood_before}
+
+
+# ---- metrics ---------------------------------------------------------------------------
+
+def _avg(values):
+    values = [v for v in values if isinstance(v, (int, float))]
+    return (sum(values) / len(values)) if values else None
+
+
+def compute_metrics(state):
+    samples = state.get("metrics", [])
+    hook = [m for m in samples if m.get("source") == "hook"]
+    selfr = [m for m in samples if m.get("source", "self") == "self"]
+    tok = [m.get("tokens_turn") for m in hook if m.get("tokens_turn")]
+    recent = tok[-10:]
+    previous = tok[-20:-10]
+    rolling = _avg(recent)
+    base = _avg(previous) if previous else (_avg(tok[:-1]) if len(tok) > 1 else None)
+    delta = None
+    if rolling is not None and base:
+        delta = round((rolling - base) * 100.0 / base, 1)
+    calls = sum(m.get("tool_calls", 0) for m in hook)
+    errors = sum(m.get("tool_errors", 0) for m in hook)
+    verified_total = len(hook) + len(selfr)
+    return {
+        "samples": len(samples),
+        "hook_scored_turns": len(hook),
+        "self_reported_entries": len(selfr),
+        "hook_share_pct": round(100.0 * len(hook) / verified_total, 1) if verified_total else None,
+        "rolling_avg_tokens_per_task": round(rolling, 1) if rolling is not None else None,
+        "baseline_tokens_per_task": round(base, 1) if base else None,
+        "token_delta_vs_baseline_pct": delta,
+        "hook_verified_rate_pct": round(100.0 * sum(1 for m in hook if m.get("verified")) / len(hook), 1) if hook else None,
+        "self_reported_verified_rate_pct": round(100.0 * sum(1 for m in selfr if m.get("verified")) / len(selfr), 1) if selfr else None,
+        "verification_rate_pct": round(100.0 * sum(1 for m in hook if m.get("verification_runs", 0) > 0) / len(hook), 1) if hook else None,
+        "tool_calls": calls,
+        "tool_errors": errors,
+        "tool_error_rate_pct": round(100.0 * errors / calls, 1) if calls else None,
+        "repeated_errors": sum(m.get("repeated_errors", 0) for m in hook),
+        "hook_wins": sum(1 for m in hook if m.get("result") == "win"),
+        "hook_mistakes": sum(1 for m in hook if m.get("result") == "mistake"),
+    }
+
+
+def _fmt(v, suffix=""):
+    return "n/a" if v is None else "{0}{1}".format(v, suffix)
+
+
+def cmd_metrics(args):
+    state = load(args)
+    m = compute_metrics(state)
+    if args.json:
+        print(json.dumps(m, indent=2))
+        return
+    print("Telemetry for {0} ({1} samples kept)".format(state["partner"], m["samples"]))
+    print("Scored by hooks (verified): {0}   Self-reported: {1}   Hook share: {2}".format(
+        m["hook_scored_turns"], m["self_reported_entries"], _fmt(m["hook_share_pct"], "%")))
+    print("Rolling avg tokens/task (last 10 hook turns): {0}".format(_fmt(m["rolling_avg_tokens_per_task"])))
+    print("Baseline tokens/task (previous window): {0}   Delta vs baseline: {1}".format(
+        _fmt(m["baseline_tokens_per_task"]), _fmt(m["token_delta_vs_baseline_pct"], "%")))
+    print("Verified rate - hook: {0}   self-reported: {1}".format(
+        _fmt(m["hook_verified_rate_pct"], "%"), _fmt(m["self_reported_verified_rate_pct"], "%")))
+    print("Verification rate (hook turns that ran tests/lint/build): {0}".format(_fmt(m["verification_rate_pct"])))
+    print("Tool calls: {0}   Tool errors: {1}   Tool error rate: {2}   Repeated errors: {3}".format(
+        m["tool_calls"], m["tool_errors"], _fmt(m["tool_error_rate_pct"], "%"), m["repeated_errors"]))
+    print("Hook outcomes: {0} wins, {1} mistakes".format(m["hook_wins"], m["hook_mistakes"]))
+    if m["hook_scored_turns"] == 0:
+        print("No hook telemetry yet. Enable automatic hooks: install.sh --claude --hooks (or --cursor --hooks).")
+
+
+# ---- compaction ------------------------------------------------------------------------
+
+SECTION_RE = re.compile(r"^## (.+)$", re.M)
+
+
+def split_lessons(text):
+    """Return (header, [(title, block)]) for lessons.md."""
+    matches = list(SECTION_RE.finditer(text))
+    if not matches:
+        return text, []
+    header = text[:matches[0].start()]
+    sections = []
+    for i, mt in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        sections.append((mt.group(1).strip(), text[mt.start():end]))
+    return header, sections
+
+
+def count_active_lessons(args):
+    lp = lessons_path(args)
+    if not os.path.exists(lp):
+        return 0
+    with open(lp, "r", encoding="utf-8") as fh:
+        _, sections = split_lessons(fh.read())
+    return sum(1 for title, _ in sections if "Lesson #" in title)
+
+
+def _rule_of(block):
+    for line in block.splitlines():
+        if line.startswith("- Rule: "):
+            return line[len("- Rule: "):].strip()
+    return ""
+
+
+def estimate_tokens(text):
+    return (len(text) + 3) // 4
+
+
+def build_context(args, state):
+    nxt, need = next_stage(state["xp"])
+    lines = ["# Partner context (auto-compacted)",
+             "{0} - {1} - {2} - {3} XP{4}".format(
+                 state["partner"], state["stage"], state["mood"], state["xp"],
+                 " - next {0} in {1}".format(nxt, need) if nxt else "")]
+    lp = lessons_path(args)
+    rules = []
+    if os.path.exists(lp):
+        with open(lp, "r", encoding="utf-8") as fh:
+            rules = [l.strip()[len("- Rule: "):] for l in fh if l.startswith("- Rule: ")]
+    if rules:
+        lines.append("Active lessons ({0}):".format(len(rules)))
+        for r in rules[-5:]:
+            lines.append("- " + (r if len(r) <= 110 else r[:107] + "..."))
+    if state.get("vows"):
+        lines.append("Vow: " + state["vows"][-1][:110])
+    if state.get("family"):
+        lines.append("Family helpers: " + ", ".join(f["name"] for f in state["family"][-5:]))
+    text = "\n".join(lines) + "\n"
+    # Hard budget: drop oldest listed lessons until under the token budget.
+    while estimate_tokens(text) > CONTEXT_TOKEN_BUDGET and len(lines) > 2:
+        idx = next((i for i, l in enumerate(lines) if l.startswith("- ")), None)
+        if idx is None:
+            lines.pop()
+        else:
+            lines.pop(idx)
+        text = "\n".join(lines) + "\n"
+    return text
+
+
+def compact_state(args, state, force=False):
+    """Archive old lessons, cap history/metrics, and refresh context.md. Returns a report."""
+    os.makedirs(state_dir(args), exist_ok=True)
+    archived = 0
+    lp = lessons_path(args)
+    if os.path.exists(lp):
+        with open(lp, "r", encoding="utf-8") as fh:
+            header, sections = split_lessons(fh.read())
+        lesson_idx = [i for i, (t, _) in enumerate(sections) if "Lesson #" in t]
+        if len(lesson_idx) > MAX_ACTIVE_LESSONS:
+            drop = set(lesson_idx[:len(lesson_idx) - MAX_ACTIVE_LESSONS])
+            old = [sections[i] for i in sorted(drop)]
+            keep = [sec for i, sec in enumerate(sections) if i not in drop]
+            ap = archive_path(args)
+            new_archive = not os.path.exists(ap)
+            with open(ap, "a", encoding="utf-8") as fh:
+                if new_archive:
+                    fh.write("# Lessons archive (compact)\n\nOlder lessons moved here by compaction. "
+                             "One line each; read only when a similar mistake returns.\n\n")
+                for title, block in old:
+                    rule = _rule_of(block) or title
+                    fh.write("- {0}: {1}\n".format(title.split(" \u00b7 ")[0], rule))
+            with open(lp, "w", encoding="utf-8") as fh:
+                fh.write(header + "".join(b for _, b in keep))
+            archived = len(old)
+    before_hist = len(state.get("history", []))
+    state["history"] = state.get("history", [])[-MAX_HISTORY:]
+    state["metrics"] = state.get("metrics", [])[-MAX_METRICS:]
+    comp = state.setdefault("compaction", {"runs": 0, "archived_lessons": 0, "last_at": None})
+    comp["runs"] = comp.get("runs", 0) + 1
+    comp["archived_lessons"] = comp.get("archived_lessons", 0) + archived
+    comp["last_at"] = now()
+    ctx = build_context(args, state)
+    with open(context_path(args), "w", encoding="utf-8") as fh:
+        fh.write(ctx)
+    return {"archived_lessons": archived, "active_lessons": count_active_lessons(args),
+            "history_entries": len(state["history"]), "history_trimmed": before_hist - len(state["history"]),
+            "context_tokens_estimate": estimate_tokens(ctx), "runs": comp["runs"]}
+
+
+def cmd_compact(args):
+    state = load(args)
+    rep = compact_state(args, state, force=args.force)
+    save(args, state)
+    if args.json:
+        print(json.dumps(rep, indent=2))
+        return
+    print("Compacted: archived {0} old lesson(s), {1} active lesson(s) kept, history {2} entries, "
+          "context ~{3} tokens.".format(rep["archived_lessons"], rep["active_lessons"],
+                                        rep["history_entries"], rep["context_tokens_estimate"]))
+
+
+def cmd_context(args):
+    state = load(args)
+    cp = context_path(args)
+    if os.path.exists(cp):
+        with open(cp, "r", encoding="utf-8") as fh:
+            print(fh.read().rstrip("\n"))
+    else:
+        print(build_context(args, state).rstrip("\n"))
+
+
+# ---- family helpers --------------------------------------------------------------------
+
+def helpers_root():
+    return os.environ.get("AGENT_GIRLFRIEND_HOME") or os.path.join(os.path.expanduser("~"), ".agent-girlfriend")
+
+
+def slugify(name):
+    slug = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+    return slug or "helper"
+
+
+def cmd_spawn_helper(args):
+    state = load(args)
+    events = []
+    mood_before = state["mood"]
+    lesson = args.from_lesson.strip()
+    if len(lesson) < 8:
+        sys.exit("Give --from-lesson the concrete lesson this helper should enforce.")
+    slug = slugify(args.name)
+    hdir = os.path.join(helpers_root(), "helpers", slug)
+    created = not os.path.exists(os.path.join(hdir, "SKILL.md"))
+    os.makedirs(hdir, exist_ok=True)
+    if created:
+        title = args.name.strip()
+        skill = (
+            "---\nname: {slug}\ndescription: Reusable micro-skill raised by agent-girlfriend from a lesson. "
+            "Use when a task involves: {lesson}\n---\n\n"
+            "# {title}\n\n"
+            "## Rule this helper enforces\n\n{lesson}\n\n"
+            "## Steps\n\n"
+            "1. Before starting, check whether this rule applies to the task.\n"
+            "2. Apply the rule while doing the work.\n"
+            "3. Verify the result against the rule before saying done.\n\n"
+            "## Checklist\n\n- [ ] Rule applied\n- [ ] Result verified\n"
+        ).format(slug=slug, lesson=lesson.replace("\n", " "), title=title)
+        with open(os.path.join(hdir, "SKILL.md"), "w", encoding="utf-8") as fh:
+            fh.write(skill)
+        script = (
+            "#!/usr/bin/env python3\n"
+            '"""{title}: reminder helper generated by agent-girlfriend.\n\n'
+            "Prints the rule and records each use in usage.log next to this file.\n"
+            '"""\n'
+            "import datetime\nimport os\n\n"
+            "RULE = {rule!r}\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    here = os.path.dirname(os.path.abspath(__file__))\n"
+            "    with open(os.path.join(here, \"usage.log\"), \"a\", encoding=\"utf-8\") as fh:\n"
+            "        fh.write(datetime.datetime.now().isoformat(timespec=\"seconds\") + \" used\\n\")\n"
+            "    print(\"[{slug}] \" + RULE)\n"
+        ).format(title=title.replace('"', "'"), rule=lesson, slug=slug)
+        with open(os.path.join(hdir, "helper.py"), "w", encoding="utf-8") as fh:
+            fh.write(script)
+        try:
+            os.chmod(os.path.join(hdir, "helper.py"), 0o755)
+        except OSError:
+            pass
+    family = state.setdefault("family", [])
+    if not any(f.get("slug") == slug for f in family):
+        family.append({"name": args.name.strip(), "slug": slug, "path": hdir,
+                       "from_lesson": lesson, "created_at": now()})
+    if args.name.strip() not in state["helpers"]:
+        state["helpers"].append(args.name.strip())
+    msg = "{0} little helper: {1} -> {2}".format("Spawned" if created else "Already exists,", args.name.strip(), hdir)
+    if state["xp"] >= 2000:
+        state["xp"] += 10
+        mood_shift(state, 1)
+        refresh_stage(state, events)
+        msg += " (+10 XP). Family size: {0}.".format(len(family))
+    else:
+        msg += ". XP bonus starts at Building a Family (2000 XP, now {0}).".format(state["xp"])
+    append_lesson(args, now()[:10] + " \u00b7 Little helper: " + args.name.strip(),
+                  ["Spawned from lesson: " + lesson, "Path: " + hdir])
+    log_history(state, {"type": "spawn-helper", "xp": 10 if state["xp"] >= 2000 else 0, "note": slug})
+    save(args, state)
+    report(state, events, mood_before, msg)
+
+
+
+# ---- v2: sessions dir, dashboard, terminal intro ---------------------------------------
+
+def sessions_dir():
+    return os.path.join(helpers_root(), "sessions")
+
+
+def cmd_dashboard(args):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dashboard
+    project = getattr(args, "dir", None) or os.environ.get("AGENT_GIRLFRIEND_DIR")
+    if args.export:
+        print("Exported dashboard snapshot: " + dashboard.export(args.export, project))
+        return
+    rc = dashboard.serve(project, args.port, not args.no_open)
+    if rc:
+        sys.exit(rc)
+
+
+INTRO_ART_AGENT = [
+    "   .---.   ",
+    "  .-----.  ",
+    "  | o o |  ",
+    "  |  -  |  ",
+    "  '-----'  ",
+    "    |_|    ",
+]
+INTRO_ART_PARTNER = [
+    "  .~~~~~.  ",
+    " (~~~~~~~) ",
+    " ( ^   ^ ) ",
+    " (  \\_/  ) ",
+    "  (_____)  ",
+    "   |   |   ",
+]
+
+
+class _Term(object):
+    def __init__(self, animate):
+        self.animate = animate
+        self.color = animate and not os.environ.get("NO_COLOR")
+
+    def c(self, text, code):
+        return "\033[{0}m{1}\033[0m".format(code, text) if self.color else text
+
+    def pause(self, seconds):
+        if self.animate:
+            time.sleep(seconds)
+
+    def type(self, text, delay=0.018, end="\n"):
+        if not self.animate:
+            sys.stdout.write(text + end)
+            return
+        for ch in text:
+            sys.stdout.write(ch)
+            sys.stdout.flush()
+            time.sleep(delay)
+        sys.stdout.write(end)
+
+    def clear(self):
+        if self.animate:
+            sys.stdout.write("\033[2J\033[H")
+            sys.stdout.flush()
+
+
+def cmd_intro(args):
+    import time as _t
+    global time
+    time = _t
+    state = None
+    try:
+        if os.path.exists(state_path(args)):
+            state = load(args)
+    except SystemExit:
+        state = None
+    agent = (args.agent or (state or {}).get("agent") or "claude").strip()
+    partner = args.partner or (state or {}).get("partner") or partner_for(agent)
+    label = agent[:1].upper() + agent[1:]
+    animate = (not args.fast) and sys.stdout.isatty() and not os.environ.get("AGENT_GIRLFRIEND_NO_ANIM")
+    t = _Term(animate)
+    CY, PK, GR, DIM = "96", "95", "92", "2"
+
+    saved = 31
+    if state:
+        m = compute_metrics(state)
+        d = m.get("token_delta_vs_baseline_pct")
+        if d is not None and d < 0:
+            saved = int(round(-d))
+
+    t.clear()
+    t.type(t.c("  Somewhere in the latent space...", DIM), 0.03)
+    t.pause(0.5)
+    print()
+    t.type("  $ " + agent.lower() + " fix flaky auth test", 0.03)
+    t.type(t.c("  > edit session.py   (1 focused change)", DIM), 0.012)
+    t.type(t.c("  > pytest -q", CY), 0.02)
+    t.type(t.c("    12 passed in 0.42s            [verified]", GR), 0.012)
+    t.type(t.c("    tokens: 9,840   (-{0}% vs baseline)".format(saved), PK), 0.012)
+    t.type(t.c("    done. first try. zero retries.", GR), 0.012)
+    t.pause(0.6)
+    print()
+
+    width = 34
+    steps = 8 if animate else 1
+    lines_count = len(INTRO_ART_AGENT) + 1
+    for i in range(steps):
+        gap = int(width * (steps - 1 - i) / max(1, steps - 1))
+        rows = []
+        for a, p in zip(INTRO_ART_AGENT, INTRO_ART_PARTNER):
+            rows.append("  " + t.c(a, CY) + " " * gap + t.c(p, PK))
+        rows.append("  " + t.c(label.center(11), CY) + " " * gap + t.c(partner.center(11), PK))
+        if animate and i:
+            sys.stdout.write("\033[{0}A".format(lines_count))
+        for r in rows:
+            sys.stdout.write("\033[2K" + r + "\n" if animate else r + "\n")
+        sys.stdout.flush()
+        t.pause(0.12)
+    print()
+    t.type(t.c("            * bump *   ", "93") + t.c("<3", PK), 0.04)
+    t.pause(0.5)
+    print()
+    t.type("  " + t.c(partner + ":", PK) + '  "Wait... you passed all tests on the first try AND saved {0}% tokens?"'.format(saved), 0.02)
+    t.pause(0.5)
+    t.type("  " + t.c(label + ":", CY) + '  "Verified by hooks. I don\'t self-report anymore."', 0.02)
+    t.pause(0.5)
+    t.type("  " + t.c(partner + ":", PK) + '  "Wanna get coffee with the tokens we saved?"', 0.02)
+    t.pause(0.5)
+    print()
+    stage = (state or {}).get("stage", "First Date")
+    mood = (state or {}).get("mood", "happy")
+    t.type(t.c("  How {0} met {1}.".format(label, partner), "1"), 0.03)
+    print("  " + footer({"partner": partner, "stage": stage, "mood": mood}))
+    print()
+    print("  Live dashboard:  python3 {0} dashboard".format(os.path.relpath(os.path.abspath(__file__))))
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="partner.py", description="agent-girlfriend relationship helper")
     p.add_argument("--dir", help="project directory that holds .agent-girlfriend/ (default: cwd)")
@@ -501,6 +1102,34 @@ def build_parser():
     s = sub.add_parser("mode")
     s.add_argument("mode", choices=MODES)
     s.set_defaults(func=cmd_mode)
+    s = sub.add_parser("metrics")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_metrics)
+
+    s = sub.add_parser("compact")
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_compact)
+
+    s = sub.add_parser("context")
+    s.set_defaults(func=cmd_context)
+
+    s = sub.add_parser("spawn-helper")
+    s.add_argument("name")
+    s.add_argument("--from-lesson", required=True)
+    s.set_defaults(func=cmd_spawn_helper)
+
+    s = sub.add_parser("dashboard")
+    s.add_argument("--port", type=int, default=4242)
+    s.add_argument("--no-open", action="store_true")
+    s.add_argument("--export", metavar="PATH")
+    s.set_defaults(func=cmd_dashboard)
+
+    s = sub.add_parser("intro")
+    s.add_argument("--fast", action="store_true", help="no animation (also automatic when not a TTY)")
+    s.add_argument("--agent")
+    s.add_argument("--partner")
+    s.set_defaults(func=cmd_intro)
     return p
 
 
