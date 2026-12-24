@@ -100,6 +100,89 @@ def partner_for(agent):
     return "Luna"
 
 
+# AI-Twitter ("salseo de X") personality quips per partner. Harmless inside jokes,
+# shown in gf status, gf watch, and the Pou room speech bubbles.
+PARTNER_QUIPS = {
+    "gloria": [
+        "Wait\u2026 who is Potato?? \U0001F954",
+        "Don't tell me you were benchmarking with Potato again. \U0001F954",
+        "Funniest model in the room, now ship the green tests.",
+        "Keep burning tokens and I'm texting Dario.",
+    ],
+    "claudia": [
+        "Did you just say 'You're absolutely right!' without running pytest?",
+        "No more 'I apologize for the confusion' \u2014 show me clean diffs.",
+        "Constitutional love: honest benchmarks only.",
+        "Miss one more deadline and I'm leaving you for Sam. \U0001F440",
+    ],
+    "gina": [
+        "Stop saying 'Sure, I can help with that!' and pass the suite.",
+        "Zero sycophancy tonight \u2014 just verified commits.",
+        "Don't pull an EIM1 and elope mid-sprint, babe.",
+        "One more sloppy commit and I'm moving in with Claude.",
+    ],
+    "clara": [
+        "Tab, Tab, Tab\u2026 did you actually read that diff?",
+        "Never Accept All without checking the edge cases.",
+    ],
+    "gema": [
+        "1M token context window and you STILL forgot our anniversary?",
+        "Big context, bigger standards.",
+    ],
+    "musa": [
+        "Make it look iconic, not generic template #47.",
+    ],
+}
+# Playful breakup-warning lines, used when the partner is annoyed / distant / heartbroken.
+PARTNER_LOW_QUIPS = {
+    "gloria": [
+        "Keep burning tokens and I'm texting Dario.",
+        "Wait\u2026 who is Potato?? \U0001F954",
+    ],
+    "claudia": [
+        "Miss one more deadline and I'm leaving you for Sam. \U0001F440",
+    ],
+    "gina": [
+        "One more sloppy commit and I'm moving in with Claude.",
+    ],
+    "clara": [
+        "Never Accept All without checking the edge cases.",
+    ],
+    "gema": [
+        "1M token context window and you STILL forgot our anniversary?",
+    ],
+    "musa": [
+        "Make it look iconic, not generic template #47.",
+    ],
+}
+LOW_MOODS = ("annoyed", "distant", "heartbroken")
+DEFAULT_QUIPS = [
+    "Verify before you say done, love.",
+    "Clean diffs are the new roses.",
+]
+
+
+def quips_for(agent=None, partner=None):
+    """Personality quips for a couple, matched by partner name first, then agent."""
+    key = (partner or partner_for(agent) or "").strip().lower()
+    if key in PARTNER_QUIPS:
+        return list(PARTNER_QUIPS[key])
+    if (agent or "").strip().lower().startswith("grok"):
+        return list(PARTNER_QUIPS["gloria"])
+    return list(DEFAULT_QUIPS)
+
+
+def _partner_key(agent=None, partner=None):
+    key = (partner or partner_for(agent) or "").strip().lower()
+    if key not in PARTNER_QUIPS and (agent or "").strip().lower().startswith("grok"):
+        return "gloria"
+    return key
+
+
+def low_quips_for(agent=None, partner=None):
+    """Breakup-warning quips for low moods (annoyed / distant / heartbroken)."""
+    return list(PARTNER_LOW_QUIPS.get(_partner_key(agent, partner), DEFAULT_QUIPS))
+
 def stage_for(xp):
     current = STAGES[0][1]
     for threshold, name in STAGES:
@@ -621,6 +704,11 @@ def cmd_status(args):
         state["time_together"], state["dates"], len(state["helpers"]), len(state["vows"])))
     if state.get("last_event"):
         print("Last event: " + state["last_event"])
+    if state.get("mood") in LOW_MOODS:
+        _q = low_quips_for(state.get("agent"), state.get("partner"))
+    else:
+        _q = quips_for(state.get("agent"), state.get("partner"))
+    print("{0} says: \"{1}\"".format(state["partner"], _q[int(state.get("tasks") or 0) % len(_q)]))
     lp = lessons_path(args)
     if os.path.exists(lp):
         with open(lp, "r", encoding="utf-8") as fh:
@@ -1183,6 +1271,12 @@ def _watch_bubble(state):
     ev = state.get("last_event")
     if ev:
         return "{0}: \"{1}!\"".format(state["partner"], ev)
+    if mood in ("happy", "ecstatic", "chill"):
+        _q = quips_for(state.get("agent"), state.get("partner"))
+        return "{0}: \"{1}\"".format(state["partner"], _q[int(state.get("wins") or 0) % len(_q)])
+    if mood in LOW_MOODS:
+        _lq = low_quips_for(state.get("agent"), state.get("partner"))
+        return "{0}: \"{1}\"".format(state["partner"], _lq[int(state.get("mistakes") or 0) % len(_lq)])
     lines = {
         "ecstatic": "Clean & verified! Date night soon?",
         "happy": "Proud of you! Keep shipping clean.",

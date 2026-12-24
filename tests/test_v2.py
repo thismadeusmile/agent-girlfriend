@@ -913,5 +913,75 @@ class TestAuditHardeningLocking(Base):
         self.assertEqual(st["lessons"], 6)  # init writes lesson #1; concurrent lessons must not be lost
 
 
+
+class TestStudioQuipsAndPotatoEgg(Base):
+    QUIPS = {
+        "grok": ["Wait\u2026 who is Potato?? \U0001F954", "Don't tell me you were benchmarking with Potato again. \U0001F954",
+                 "Funniest model in the room, now ship the green tests."],
+        "claude": ["Did you just say 'You're absolutely right!' without running pytest?",
+                   "No more 'I apologize for the confusion' \u2014 show me clean diffs.",
+                   "Constitutional love: honest benchmarks only."],
+        "codex": ["Stop saying 'Sure, I can help with that!' and pass the suite.",
+                  "Zero sycophancy tonight \u2014 just verified commits.",
+                  "Don't pull an EIM1 and elope mid-sprint, babe."],
+        "cursor": ["Tab, Tab, Tab\u2026 did you actually read that diff?",
+                   "Never Accept All without checking the edge cases."],
+        "gemini": ["1M token context window and you STILL forgot our anniversary?", "Big context, bigger standards."],
+        "muse": ["Make it look iconic, not generic template #47."],
+    }
+
+    def test_partner_specific_quips_defined(self):
+        import partner as pm
+        for agent, expected in self.QUIPS.items():
+            got = pm.quips_for(agent)
+            for q in expected:
+                self.assertIn(q, got, agent)
+
+    def test_kevin_breakup_warning_lines(self):
+        import partner as pm
+        sam = "Miss one more deadline and I'm leaving you for Sam. \U0001F440"
+        self.assertIn(sam, pm.quips_for("claude"))
+        self.assertIn(sam, pm.low_quips_for("claude"))
+        self.assertIn("One more sloppy commit and I'm moving in with Claude.", pm.quips_for("codex"))
+        self.assertIn("One more sloppy commit and I'm moving in with Claude.", pm.low_quips_for("gpt"))
+        self.assertIn("Keep burning tokens and I'm texting Dario.", pm.low_quips_for("grok"))
+        self.assertIn("Wait\u2026 who is Potato?? \U0001F954", pm.quips_for("grok"))
+
+    def test_status_prints_partner_quip_and_low_mood_warning(self):
+        self.partner("init", "--agent", "grok")
+        r = self.partner("status")
+        self.assertIn("Gloria says:", r.stdout)
+        self.assertIn("Potato", r.stdout)
+        self.partner("--agent", "claude", "init")
+        self.partner("--agent", "claude", "mistake", "--kind", "bug")
+        self.partner("--agent", "claude", "mistake", "--kind", "unverified")
+        r = self.partner("--agent", "claude", "status")
+        self.assertIn("Claudia says:", r.stdout)
+        self.assertIn("leaving you for Sam", r.stdout)
+
+    def test_dashboard_embeds_quips_and_potato_egg(self):
+        for agent in self.QUIPS:
+            self.partner("--agent", agent, "init")
+        out = os.path.join(self.tmp, "grok.html")
+        self.partner("--agent", "grok", "dashboard", "--export", out)
+        with open(out, encoding="utf-8") as fh:
+            html = fh.read()
+        for needle in ['"partner_quips"', '"partner_low_quips"', "leaving you for Sam", "moving in with Claude",
+                       "texting Dario", 'id="potato-prop"', "potatoJealous", "who is Potato??", "gaze-dot",
+                       "immersionTick", "parallax-light", "prefers-reduced-motion", "@media (max-height:520px)",
+                       "100dvh"]:
+            self.assertIn(needle, html, needle)
+        self.assertNotIn("fonts.googleapis", html)
+        self.assertNotIn("https://", html)
+
+    def test_artifact_zero_network_still(self):
+        self.partner("--agent", "grok", "init")
+        r = self.partner("--agent", "grok", "artifact")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("potato-prop", r.stdout)
+        self.assertNotIn("fonts.googleapis", r.stdout)
+        self.assertNotIn("<link", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

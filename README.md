@@ -82,6 +82,29 @@ set -g status-right '#(gf prompt) '
 gf watch
 ```
 
+## 🥔 Personality & AI-Twitter Easter Eggs
+
+Every partner has her own voice, inspired by the running jokes on AI Twitter. You'll see these in the Pou room speech bubbles (tap a character or hit **Celebrate**), in `gf status`, and in `gf watch`:
+
+| Couple | Signature lines |
+| --- | --- |
+| Grok ♥ **Gloria** | "Wait… who is Potato?? 🥔" · "Don't tell me you were benchmarking with Potato again. 🥔" · "Funniest model in the room, now ship the green tests." |
+| Claude ♥ **Claudia** | "Did you just say 'You're absolutely right!' without running pytest?" · "No more 'I apologize for the confusion' — show me clean diffs." · "Constitutional love: honest benchmarks only." |
+| Codex / GPT ♥ **Gina** | "Stop saying 'Sure, I can help with that!' and pass the suite." · "Zero sycophancy tonight — just verified commits." · "Don't pull an EIM1 and elope mid-sprint, babe." |
+| Cursor ♥ **Clara** | "Tab, Tab, Tab… did you actually read that diff?" · "Never Accept All without checking the edge cases." |
+| Gemini ♥ **Gema** | "1M token context window and you STILL forgot our anniversary?" · "Big context, bigger standards." |
+| Muse ♥ **Musa** | "Make it look iconic, not generic template #47." |
+
+**Breakup warnings (low mood: annoyed / distant / heartbroken):**
+
+- Claudia: "Miss one more deadline and I'm leaving you for Sam. 👀"
+- Gina: "One more sloppy commit and I'm moving in with Claude."
+- Gloria: "Keep burning tokens and I'm texting Dario."
+
+**Hidden potato:** in the Grok ♥ Gloria room, a tiny potato sits on the studio shelf. Tap it and Gloria narrows her eyes, blushes, and asks *"Wait… who is Potato?? 🥔"*
+
+The room itself is a clean studio: warm alabaster backdrop, frosted hairline-glass HUD, pupils that follow your cursor (and glance at each other when idle), subtle parallax, and springy squash-and-stretch when tapped.
+
 ## 🏘️ Multi-Agent Swarm & Neighborhood Mode
 
 Running a swarm of parallel subagents or using Grok, Codex, Muse, Cursor, Gemini, and Claude together? Each agent keeps its own **concurrency-safe, atomically written** state in `~/.agent-girlfriend/agents/<slug>.json` (while preserving full backward compatibility with `.agent-girlfriend/state.json`):
