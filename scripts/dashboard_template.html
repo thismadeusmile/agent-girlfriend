@@ -8,25 +8,27 @@
 <!-- Zero external network requests: works offline & inside AI Artifacts/Pages/Canvas -->
 <style>
 :root{
-  --wall-top:#FAFAF9;
-  --wall-mid:#F6F5F8;
-  --wall-bot:#F3F2F8;
-  --floor-top:#EFEEF2;
-  --floor-bot:#E7E6EC;
-  --ink:#1C1A22;
-  --ink-soft:#5B5766;
+  --wall-top:#FAF4EA;
+  --wall-mid:#FAF4EA;
+  --wall-bot:#F5ECE0;
+  --floor-top:#F1E8D9;
+  --floor-bot:#E8DCC8;
+  --ink:#1A1714;
+  --ink-soft:#6B635B;
   --ink-muted:#595368;
-  --pill-bg:rgba(255,255,255,0.78);
-  --pill-border:rgba(15,23,42,0.08);
-  --shadow-soft:0 1px 2px rgba(15,23,42,0.04), 0 12px 32px rgba(28,26,40,0.07);
-  --shadow-btn:0 1px 2px rgba(15,23,42,0.05), 0 8px 20px rgba(28,26,40,0.08);
-  --hairline:rgba(15,23,42,0.08);
-  --pink:#C81E62;
-  --pink-dark:#B81D5B;
-  --violet:#8B5CF6;
-  --mint:#16B981;
-  --amber:#F59E0B;
-  --font:"Inter", "SF Pro Rounded", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", "Nunito", sans-serif;
+  --card-bg:#FFFDF9;
+  --pill-bg:#FFFDF9;
+  --pill-border:rgba(26,23,20,0.08);
+  --shadow-soft:0 1px 2px rgba(26,23,20,0.04), 0 10px 28px rgba(26,23,20,0.055);
+  --shadow-btn:0 1px 2px rgba(26,23,20,0.05), 0 6px 16px rgba(26,23,20,0.06);
+  --hairline:rgba(26,23,20,0.08);
+  --pink:#E04F3E;
+  --pink-dark:#C43D2D;
+  --violet:#1A1714;
+  --mint:#1E9E63;
+  --amber:#D48A29;
+  --sand:#F3EBDD;
+  --font:"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
   font-variant-numeric:tabular-nums;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
@@ -42,19 +44,19 @@ html,body{
   position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;
   display:flex;flex-direction:column;justify-content:space-between;
   background:
-    radial-gradient(ellipse 70% 55% at 50% 30%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(180deg, var(--wall-top) 0%, var(--wall-mid) 58%, var(--wall-bot) 100%);
+    radial-gradient(ellipse 72% 54% at 50% 28%, rgba(255,253,249,0.92) 0%, rgba(250,244,234,0) 72%),
+    linear-gradient(180deg, var(--wall-top) 0%, var(--wall-mid) 60%, var(--wall-bot) 100%);
   transition:background 0.8s ease;
 }
 .game-shell.mood-warm{
   background:
-    radial-gradient(ellipse 70% 55% at 50% 30%, rgba(255,252,250,0.95) 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(180deg, #FBF8F7 0%, #F8F3F5 58%, #F5F0F6 100%);
+    radial-gradient(ellipse 72% 54% at 50% 28%, rgba(255,253,249,0.94) 0%, rgba(250,244,234,0) 72%),
+    linear-gradient(180deg, #FAF4EA 0%, #FAF3E8 60%, #F4E9DA 100%);
 }
 .game-shell.mood-blue{
   background:
-    radial-gradient(ellipse 70% 55% at 50% 30%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 70%),
-    linear-gradient(180deg, #F8F9FB 0%, #F3F5F9 58%, #EEF1F6 100%);
+    radial-gradient(ellipse 72% 54% at 50% 28%, rgba(255,253,249,0.90) 0%, rgba(246,241,233,0) 72%),
+    linear-gradient(180deg, #F6F1E9 0%, #F2ECE2 60%, #EAE2D5 100%);
 }
 
 /* Cozy room SVG backdrop */
@@ -99,9 +101,9 @@ html,body{
   display:flex;align-items:center;justify-content:center;
   flex-shrink:0;
 }
-.pill-icon.love{background:linear-gradient(160deg,#FF8FBA,#FF4D8D);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 6px rgba(255,77,141,0.22);}
-.pill-icon.mood{background:linear-gradient(160deg,#FFD98A,#FFA62B);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 6px rgba(255,159,28,0.20);}
-.pill-icon.save{background:linear-gradient(160deg,#4ADE9F,#10B981);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,0.45), 0 2px 6px rgba(16,185,129,0.20);}
+.pill-icon.love{background:#E04F3E;color:#FFFDF9;box-shadow:0 2px 6px rgba(224,79,62,0.22);}
+.pill-icon.mood{background:#D48A29;color:#FFFDF9;box-shadow:0 2px 6px rgba(212,138,41,0.20);}
+.pill-icon.save{background:#1E9E63;color:#FFFDF9;box-shadow:0 2px 6px rgba(30,158,99,0.20);}
 
 .pill-text{display:flex;flex-direction:column;line-height:1.15;}
 .pill-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:var(--ink-muted);}
@@ -113,15 +115,15 @@ html,body{
 }
 .xp-fill{
   display:block;height:100%;width:40%;border-radius:999px;
-  background:linear-gradient(90deg,#FF6FA3,#A855F7);
+  background:#E04F3E;
   transition:width 0.7s cubic-bezier(0.34,1.56,0.64,1);
 }
 .xp-num{font-size:12px;font-weight:600;color:var(--ink-soft);font-variant-numeric:tabular-nums;}
 
 .hook-dot{
   display:inline-flex;align-items:center;gap:4px;
-  font-size:12px;font-weight:650;color:#065F46;
-  background:#E6FBF3;border-radius:999px;padding:2px 8px;
+  font-size:12px;font-weight:650;color:#136B42;
+  background:#E6F5EC;border-radius:999px;padding:2px 8px;
 }
 .hook-dot::before{
   content:"";width:6px;height:6px;border-radius:50%;background:#10B981;
@@ -142,25 +144,23 @@ html,body{
 }
 .speech-bubble{
   position:relative;
-  background:rgba(255,255,255,0.86);
-  border:1px solid var(--hairline);
-  border-radius:22px;
-  padding:13px 26px;
+  background:#FFFDF9;
+  border:1px solid rgba(26,23,20,0.09);
+  border-radius:20px;
+  padding:14px 26px;
   max-width:min(560px, 88vw);
-  font-size:17px;font-weight:600;letter-spacing:-0.012em;color:var(--ink);
+  font-size:16.5px;font-weight:600;letter-spacing:-0.012em;color:var(--ink);
   text-align:center;
-  backdrop-filter:blur(18px) saturate(1.4);
-  -webkit-backdrop-filter:blur(18px) saturate(1.4);
-  box-shadow:0 1px 2px rgba(15,23,42,0.04), 0 18px 40px rgba(28,26,40,0.09), inset 0 1px 0 #FFFFFF;
+  box-shadow:0 1px 2px rgba(26,23,20,0.04), 0 14px 32px rgba(26,23,20,0.07);
   transition:border-color 0.3s ease;
   animation:bubblePop 0.45s cubic-bezier(0.34,1.56,0.64,1);
 }
 .speech-bubble::after{
-  content:"";position:absolute;left:50%;bottom:-11px;
-  width:16px;height:16px;background:#FFFFFF;
-  border-right:1px solid var(--hairline);border-bottom:1px solid var(--hairline);
+  content:"";position:absolute;left:64%;bottom:-9px;
+  width:15px;height:15px;background:#FFFDF9;
+  border-right:1px solid rgba(26,23,20,0.09);border-bottom:1px solid rgba(26,23,20,0.09);
   transform:translateX(-50%) rotate(45deg);
-  border-bottom-right-radius:5px;
+  border-bottom-right-radius:4px;
 }
 @keyframes bubblePop{
   0%{transform:scale(0.84) translateY(8px);opacity:0;}
@@ -189,10 +189,10 @@ html,body{
 .char-wrap:active{transform:scale(0.94, 1.04);}
 
 .char-svg{
-  width:clamp(175px, 21vw, 240px);
+  width:clamp(185px, 22vw, 248px);
   height:auto;
   overflow:visible;
-  filter:drop-shadow(0 16px 22px rgba(72,49,108,0.14));
+  filter:drop-shadow(0 14px 20px rgba(26,23,20,0.10));
 }
 
 /* Idle squishy Pou bounce */
@@ -208,9 +208,7 @@ html,body{
 }
 @keyframes pouBounce{
   0%,100%{transform:translateY(0) scale(1, 1);}
-  45%{transform:translateY(-9px) scale(0.97, 1.04);}
-  55%{transform:translateY(-9px) scale(0.97, 1.04);}
-  85%{transform:translateY(1px) scale(1.03, 0.96);}
+  50%{transform:translateY(-4px) scale(1, 1.012);}
 }
 @keyframes pouJump{
   0%{transform:translateY(0) scale(1.08, 0.9);}
@@ -268,7 +266,7 @@ html,body{
 .baby-wrap:hover{transform:translateY(-6px);}
 .baby-svg{
   width:76px;height:auto;overflow:visible;
-  filter:drop-shadow(0 8px 12px rgba(72,49,108,0.12));
+  filter:drop-shadow(0 8px 12px rgba(26,23,20,0.12));
 }
 .baby-body-anim{
   transform-origin:50px 88px;
@@ -286,7 +284,7 @@ html,body{
   background:rgba(255,255,255,0.82);
   border:1px solid var(--hairline);
   border-radius:999px;padding:2px 9px;
-  box-shadow:0 2px 6px rgba(28,26,40,0.06);
+  box-shadow:0 2px 6px rgba(26,23,20,0.06);
   max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 
@@ -310,7 +308,7 @@ html,body{
   font-size:12px;font-weight:600;letter-spacing:0.02em;color:var(--ink-muted);
 }
 .live-dot{width:7px;height:7px;border-radius:50%;background:#10B981;box-shadow:0 0 0 3px rgba(16,185,129,0.2);}
-.live-dot.snap{background:#A855F7;box-shadow:0 0 0 3px rgba(168,85,247,0.18);}
+.live-dot.snap{background:#1E9E63;box-shadow:0 0 0 3px rgba(168,85,247,0.18);}
 
 /* Heart particle bursts */
 .fx-layer{
@@ -340,48 +338,46 @@ html,body{
   font-family:var(--font);font-size:14.5px;font-weight:650;letter-spacing:-0.005em;
   border-radius:16px;padding:12px 20px;
   color:var(--ink);
-  background:rgba(255,255,255,0.80);
+  background:#FFFDF9;
   border:1px solid var(--hairline);
-  backdrop-filter:blur(18px) saturate(1.4);
-  -webkit-backdrop-filter:blur(18px) saturate(1.4);
-  box-shadow:var(--shadow-btn), inset 0 1px 0 #FFFFFF;
+  box-shadow:var(--shadow-btn);
   transition:transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
 }
 .dock-btn:hover{
   transform:translateY(-1px);
-  background:rgba(255,255,255,0.95);
-  box-shadow:0 1px 2px rgba(15,23,42,0.05), 0 12px 26px rgba(28,26,40,0.11), inset 0 1px 0 #FFFFFF;
+  background:#FFFFFF;
+  box-shadow:0 2px 4px rgba(26,23,20,0.05), 0 10px 22px rgba(26,23,20,0.09);
 }
 .dock-btn:active{
   transform:translateY(1px) scale(0.98);
-  box-shadow:0 1px 2px rgba(15,23,42,0.05), 0 4px 10px rgba(28,26,40,0.08);
+  box-shadow:0 1px 2px rgba(15,23,42,0.05), 0 4px 10px rgba(26,23,20,0.08);
 }
 .dock-btn.primary{
-  background:linear-gradient(180deg, #FF6BA3 0%, #F43F85 100%);
-  color:#FFFFFF;border-color:rgba(190,24,93,0.18);
-  box-shadow:0 1px 2px rgba(190,24,93,0.18), 0 10px 24px rgba(244,63,133,0.28), inset 0 1px 0 rgba(255,255,255,0.38);
+  background:#E04F3E;
+  color:#FFFDF9;border-color:rgba(196,61,45,0.25);
+  box-shadow:0 1px 2px rgba(26,23,20,0.08), 0 8px 20px rgba(224,79,62,0.22);
 }
 .dock-btn.primary:hover{
-  background:linear-gradient(180deg, #FF78AB 0%, #F43F85 100%);
-  box-shadow:0 1px 2px rgba(190,24,93,0.18), 0 14px 30px rgba(244,63,133,0.34), inset 0 1px 0 rgba(255,255,255,0.38);
+  background:#CF4333;
+  box-shadow:0 2px 4px rgba(26,23,20,0.10), 0 12px 24px rgba(224,79,62,0.28);
 }
 .dock-btn.primary:active{
-  box-shadow:0 1px 2px rgba(190,24,93,0.16), 0 4px 10px rgba(244,63,133,0.22);
+  box-shadow:0 1px 2px rgba(26,23,20,0.08), 0 4px 10px rgba(224,79,62,0.18);
 }
 .dock-btn.violet{
-  background:rgba(255,255,255,0.80);
-  color:#5B3FA6;border-color:var(--hairline);
+  background:#FFFDF9;
+  color:#1A1714;border-color:var(--hairline);
 }
 .dock-badge{
   display:inline-flex;align-items:center;justify-content:center;
   min-width:22px;height:22px;padding:0 6px;border-radius:999px;
-  background:rgba(124,58,237,0.10);color:#6D28D9;font-size:12px;font-weight:700;
+  background:#F3EBDD;color:#4A433C;font-size:12px;font-weight:700;
 }
 
 /* SLIDE-UP MODAL SHEETS (Lessons & Stats - hidden by default!) */
 .sheet-backdrop{
   position:fixed;inset:0;z-index:50;
-  background:rgba(45,36,59,0.32);
+  background:rgba(26,23,20,0.32);
   backdrop-filter:blur(6px);
   -webkit-backdrop-filter:blur(6px);
   display:flex;align-items:flex-end;justify-content:center;
@@ -395,7 +391,7 @@ html,body{
   background:rgba(255,255,255,0.96);
   border:1px solid var(--hairline);
   border-radius:28px;
-  box-shadow:0 24px 60px rgba(45,36,59,0.22);
+  box-shadow:0 24px 60px rgba(26,23,20,0.22);
   display:flex;flex-direction:column;overflow:hidden;
   transform:translateY(36px) scale(0.97);
   transition:transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
@@ -411,7 +407,7 @@ html,body{
   background:rgba(15,23,42,0.05);color:var(--ink-soft);font-size:18px;font-weight:600;
   display:flex;align-items:center;justify-content:center;
 }
-.sheet-close:hover{background:#EAE0F5;color:var(--ink);}
+.sheet-close:hover{background:#EAE1D3;color:var(--ink);}
 .sheet-body{
   padding:18px 24px 24px;overflow-y:auto;
   display:flex;flex-direction:column;gap:14px;
@@ -420,7 +416,7 @@ html,body{
   display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
 }
 .stat-tile{
-  background:#F7F7F8;border:1px solid var(--hairline);border-radius:18px;
+  background:#F5EFE4;border:1px solid var(--hairline);border-radius:18px;
   padding:14px 16px;text-align:center;
 }
 .stat-k{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted);}
@@ -431,11 +427,11 @@ html,body{
   background:#FFFFFF;border:1px solid var(--hairline);border-radius:16px;
   padding:12px 16px;font-size:14px;font-weight:550;color:var(--ink);
   display:flex;align-items:flex-start;gap:10px;
-  box-shadow:0 4px 10px rgba(72,49,108,0.04);
+  box-shadow:0 4px 10px rgba(26,23,20,0.04);
 }
 .lesson-num{
   width:24px;height:24px;border-radius:50%;flex-shrink:0;
-  background:rgba(124,58,237,0.10);color:#6D28D9;font-size:12px;font-weight:700;
+  background:rgba(124,58,237,0.10);color:#4A433C;font-size:12px;font-weight:700;
   display:flex;align-items:center;justify-content:center;
 }
 .event-row{
@@ -445,18 +441,18 @@ html,body{
 }
 .event-tag{
   font-size:12px;font-weight:800;border-radius:999px;padding:3px 9px;
-  background:#E6FBF3;color:#065F46;
+  background:#E6F5EC;color:#136B42;
 }
 .event-tag.self{background:#FEF3C7;color:#B45309;}
 .mini-spark{
-  background:#F7F7F8;border:1px solid var(--hairline);border-radius:18px;padding:14px 16px;
+  background:#F5EFE4;border:1px solid var(--hairline);border-radius:18px;padding:14px 16px;
 }
 .mini-spark-title{font-size:12px;font-weight:800;color:var(--ink-soft);margin-bottom:8px;display:flex;justify-content:space-between;}
 
 /* HOW THEY MET CUTSCENE OVERLAY */
 .intro-overlay{
   position:fixed;inset:0;z-index:80;
-  background:radial-gradient(circle at 50% 42%, #FFFFFF 0%, #F8F7F9 55%, #F1F0F5 100%);
+  background:radial-gradient(circle at 50% 42%, #FFFFFF 0%, #FAF4EA 55%, #F3EBDD 100%);
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   opacity:0;pointer-events:none;
   transition:opacity 0.5s ease;
@@ -474,7 +470,7 @@ html,body{
 
 .intro-kicker{
   font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:0.14em;
-  color:#7C5CC4;background:rgba(255,255,255,0.78);
+  color:#1A1714;background:rgba(255,255,255,0.78);
   border:1px solid var(--hairline);border-radius:999px;padding:6px 16px;
   margin-bottom:20px;box-shadow:0 6px 16px rgba(124,58,237,0.10);
   opacity:0;transform:translateY(10px);transition:all 0.5s ease;
@@ -499,7 +495,7 @@ html,body{
 .intro-badge{
   position:absolute;top:-22px;left:50%;transform:translateX(-50%) scale(0.7);
   white-space:nowrap;
-  background:#E6FBF3;border:2px solid #A7F3D0;color:#065F46;
+  background:#E6F5EC;border:2px solid #A7F3D0;color:#136B42;
   border-radius:999px;padding:6px 14px;font-size:13px;font-weight:900;
   box-shadow:0 8px 18px rgba(16,185,129,0.18);
   opacity:0;transition:all 0.5s cubic-bezier(0.34,1.56,0.64,1);
@@ -512,12 +508,12 @@ html,body{
   white-space:nowrap;
   background:rgba(255,255,255,0.9);border:1px solid var(--hairline);color:var(--ink);
   border-radius:20px;padding:11px 18px;font-size:15px;font-weight:600;
-  box-shadow:0 12px 26px rgba(72,49,108,0.12);
+  box-shadow:0 12px 26px rgba(26,23,20,0.12);
   opacity:0;transition:all 0.55s cubic-bezier(0.34,1.56,0.64,1);
 }
 .intro-bubble::after{
   content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;
-  background:#FFFFFF;border-right:2.5px solid #F2E8FA;border-bottom:2.5px solid #F2E8FA;
+  background:#FFFFFF;border-right:2.5px solid #EAE1D3;border-bottom:2.5px solid #EAE1D3;
   transform:translateX(-50%) rotate(45deg);
 }
 .intro-overlay.b3 .intro-bubble.right-b{opacity:1;left:64%;transform:translateX(-50%) scale(1);transition-delay:0.05s;}
@@ -607,14 +603,14 @@ html,body{
   display:inline-flex;align-items:center;gap:6px;
 }
 .view-tab.active{
-  background:#1C1A22;color:#fff;
-  box-shadow:0 2px 8px rgba(28,26,34,0.22), inset 0 1px 0 rgba(255,255,255,0.12);
+  background:#1A1714;color:#FFFDF9;
+  box-shadow:0 2px 8px rgba(26,23,20,0.18);
 }
 .view-count{
   font-size:12px;font-weight:900;padding:1px 6px;border-radius:999px;
   background:rgba(255,255,255,0.28);
 }
-.view-tab:not(.active) .view-count{background:#EFE7F6;color:var(--ink-soft);}
+.view-tab:not(.active) .view-count{background:#F3EBDD;color:var(--ink-soft);}
 
 /* SWARM NEIGHBORHOOD VIEW */
 .swarm-area{
@@ -637,19 +633,19 @@ html,body{
 }
 .swarm-card{font:inherit;text-align:left;width:100%;appearance:none;-webkit-appearance:none;
   min-width:0;
-  background:rgba(255,255,255,0.78);border:1px solid var(--hairline);
-  border-radius:24px;padding:16px 14px 14px;cursor:pointer;
+  background:#FFFDF9;border:1px solid var(--hairline);
+  border-radius:20px;padding:16px 14px 14px;cursor:pointer;
   backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
   box-shadow:var(--shadow-soft);
   display:flex;flex-direction:column;align-items:center;gap:8px;
   transition:transform 0.22s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.22s ease;
 }
-.swarm-card:hover{transform:translateY(-4px) scale(1.015);box-shadow:0 16px 34px rgba(72,49,108,0.16);}
+.swarm-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(26,23,20,0.09);border-color:rgba(26,23,20,0.14);}
 .swarm-duo{
   display:flex;align-items:flex-end;justify-content:center;gap:2px;
   height:92px;position:relative;
 }
-.swarm-duo .char-svg{width:80px;height:auto;animation:idleBob 3.2s ease-in-out infinite;}
+.swarm-duo .char-svg{width:92px;height:auto;animation:idleBob 3.2s ease-in-out infinite;filter:drop-shadow(0 8px 12px rgba(26,23,20,0.09));}
 .swarm-duo .char-svg:last-child{animation-delay:-1.4s;}
 .swarm-names{font-size:15px;font-weight:700;letter-spacing:-0.01em;color:var(--ink);display:flex;align-items:center;gap:5px;}
 .swarm-names .hrt{color:var(--pink);}
@@ -660,14 +656,14 @@ html,body{
 .swarm-chip{
   background:rgba(15,23,42,0.045);border-radius:999px;padding:3px 9px;
 }
-.swarm-chip.good{background:#E6FBF3;color:#065F46;}
+.swarm-chip.good{background:#E6F5EC;color:#136B42;}
 .swarm-helpers{
   margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;
 }
 .swarm-helper-pill{
   background:rgba(255,255,255,0.82);border:1px solid var(--hairline);border-radius:999px;
   padding:5px 12px;font-size:12px;font-weight:600;color:var(--ink-soft);
-  box-shadow:0 4px 10px rgba(72,49,108,0.06);
+  box-shadow:0 4px 10px rgba(26,23,20,0.06);
 }
 
 /* ---- Studio immersion layer ---- */
@@ -714,11 +710,11 @@ html,body{
   border:none;background:transparent;padding:0;cursor:pointer;
   transform:translate(-50%, -100%);
   transition:transform 0.25s cubic-bezier(0.34,1.56,0.64,1), filter 0.25s ease;
-  filter:drop-shadow(0 4px 6px rgba(28,26,40,0.14));
+  filter:drop-shadow(0 4px 6px rgba(26,23,20,0.14));
 }
 .potato-prop[hidden]{display:none;}
 .game-shell.swarm-mode .potato-prop{display:none;}
-.game-shell.swarm-mode #studio-shelf{opacity:0.55;}
+.game-shell.swarm-mode #studio-shelf,.game-shell.swarm-mode #studio-podium,.game-shell.swarm-mode #prop-coffee,.game-shell.swarm-mode #prop-plant,.game-shell.swarm-mode #prop-lamp{opacity:0;}
 .potato-prop:hover{transform:translate(-50%, -108%) rotate(-6deg) scale(1.08);}
 .potato-prop:active{transform:translate(-50%, -96%) scale(0.92, 1.06);}
 .potato-prop svg{width:100%;height:100%;overflow:visible;display:block;}
@@ -735,7 +731,7 @@ html,body{
 }
 /* ---- Tools / Functions sheet + dock polish ---- */
 .dock-btn.active-sheet{
-  background:#1C1A22;color:#fff;border-color:#1C1A22;
+  background:#1A1714;color:#fff;border-color:#1A1714;
   box-shadow:0 2px 10px rgba(28,26,34,0.22), inset 0 1px 0 rgba(255,255,255,0.12);
 }
 .dock-btn.active-sheet .dock-badge{background:rgba(255,255,255,0.18);color:#fff;}
@@ -744,7 +740,7 @@ html,body{
   background:rgba(255,255,255,0.86);
   backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);
   border:1px solid rgba(255,255,255,0.9);
-  box-shadow:0 1px 0 rgba(255,255,255,0.9) inset, 0 30px 70px rgba(28,26,40,0.20);
+  box-shadow:0 1px 0 rgba(255,255,255,0.9) inset, 0 30px 70px rgba(26,23,20,0.20);
   transition:transform 0.42s cubic-bezier(0.22,1,0.36,1);
 }
 .sheet-card.wide{width:min(780px, 100%);}
@@ -767,7 +763,7 @@ html,body{
   font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;
   background:rgba(15,23,42,0.05);color:var(--ink-soft);letter-spacing:0;
 }
-.mode-chip.live{background:#E6FBF3;color:#065F46;}
+.mode-chip.live{background:#E6F5EC;color:#136B42;}
 
 /* Lessons: compaction summary */
 .compact-card{
@@ -785,29 +781,29 @@ html,body{
 .platform-card{
   background:rgba(255,255,255,0.9);border:1px solid var(--hairline);border-radius:18px;
   padding:12px 13px 11px;display:flex;flex-direction:column;gap:7px;min-width:0;
-  box-shadow:0 4px 12px rgba(28,26,40,0.04);
+  box-shadow:0 4px 12px rgba(26,23,20,0.04);
 }
 .platform-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}
 .platform-name{font-size:14px;font-weight:750;letter-spacing:-0.01em;color:var(--ink);display:flex;align-items:center;gap:7px;min-width:0;}
 .platform-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:#C7C3D1;}
 .platform-dot.connected{background:#10B981;box-shadow:0 0 0 3px rgba(16,185,129,0.16);}
-.platform-dot.skill{background:#8B5CF6;box-shadow:0 0 0 3px rgba(139,92,246,0.14);}
-.platform-dot.builtin{background:#FF5E99;box-shadow:0 0 0 3px rgba(255,94,153,0.14);}
+.platform-dot.skill{background:#6B635B;box-shadow:0 0 0 3px rgba(139,92,246,0.14);}
+.platform-dot.builtin{background:#E04F3E;box-shadow:0 0 0 3px rgba(255,94,153,0.14);}
 .platform-couple{font-size:12px;font-weight:600;color:var(--ink-soft);}
 .status-pill{
   font-size:12px;font-weight:750;border-radius:999px;padding:3px 8px;white-space:nowrap;
   background:rgba(15,23,42,0.05);color:var(--ink-soft);
 }
-.status-pill.connected{background:#E6FBF3;color:#065F46;}
-.status-pill.skill{background:#F1EBFF;color:#6D28D9;}
-.status-pill.builtin{background:#FFEAF2;color:#9D174D;}
+.status-pill.connected{background:#E6F5EC;color:#136B42;}
+.status-pill.skill{background:#F3EBDD;color:#4A433C;}
+.status-pill.builtin{background:#FCECE9;color:#B33627;}
 .event-chips{display:flex;flex-wrap:wrap;gap:4px;}
 .event-chip{
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   font-size:12px;font-weight:600;border-radius:6px;padding:2px 6px;
   background:rgba(15,23,42,0.045);color:var(--ink-soft);border:1px solid transparent;
 }
-.event-chip.on{background:#E6FBF3;color:#0B6E4F;border-color:rgba(16,185,129,0.22);}
+.event-chip.on{background:#E6F5EC;color:#0B6E4F;border-color:rgba(16,185,129,0.22);}
 .event-chip.on::before{content:"\2713 ";}
 
 /* Tools: commands */
@@ -816,7 +812,7 @@ html,body{
   display:flex;align-items:center;gap:12px;
   background:rgba(255,255,255,0.9);border:1px solid var(--hairline);border-radius:16px;
   padding:10px 12px 10px 14px;min-width:0;
-  box-shadow:0 4px 12px rgba(28,26,40,0.04);
+  box-shadow:0 4px 12px rgba(26,23,20,0.04);
 }
 .cmd-icon{
   width:34px;height:34px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
@@ -827,7 +823,7 @@ html,body{
 .cmd-desc{font-size:12px;font-weight:550;color:var(--ink-soft);line-height:1.35;}
 .cmd-code{
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:600;
-  color:#3B2F63;background:rgba(124,58,237,0.07);border-radius:7px;padding:2px 7px;
+  color:#1A1714;background:rgba(124,58,237,0.07);border-radius:7px;padding:2px 7px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;user-select:text;
 }
 .cmd-actions{display:flex;gap:6px;flex-shrink:0;}
@@ -836,15 +832,15 @@ html,body{
   font-size:12px;font-weight:700;color:var(--ink);border-radius:10px;padding:7px 11px;
   display:inline-flex;align-items:center;gap:5px;transition:background 0.15s ease, transform 0.12s ease;
 }
-.cmd-btn:hover{background:#F4F2F8;}
+.cmd-btn:hover{background:#F5EFE4;}
 .cmd-btn:active{transform:scale(0.97);}
-.cmd-btn.done{background:#E6FBF3;color:#065F46;border-color:rgba(16,185,129,0.25);}
-.cmd-btn.run{background:#1C1A22;color:#fff;border-color:#1C1A22;}
-.cmd-btn.run:hover{background:#2E2B38;}
+.cmd-btn.done{background:#E6F5EC;color:#136B42;border-color:rgba(16,185,129,0.25);}
+.cmd-btn.run{background:#1A1714;color:#fff;border-color:#1A1714;}
+.cmd-btn.run:hover{background:#2A2521;}
 .cmd-output{
   display:none;margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;
-  background:#1C1A22;color:#E8E6F0;border-radius:10px;padding:8px 10px;user-select:text;
+  background:#1A1714;color:#EAE1D3;border-radius:10px;padding:8px 10px;user-select:text;
 }
 .cmd-output.show{display:block;animation:sheetItemIn 0.3s ease both;}
 .tools-foot{font-size:12px;font-weight:550;color:var(--ink-muted);text-align:center;margin-top:2px;}
@@ -941,10 +937,10 @@ html,body{
 }
 
 /* WCAG 2.2 AA Focus, Contrast & Motion Hardening */
-:focus-visible{outline:2.5px solid #4338CA !important;outline-offset:3px !important;border-radius:10px;}
-.dock-btn.primary{background:linear-gradient(180deg,#C81E62,#A3154E) !important;color:#FFFFFF !important;}
-.dock-btn.violet{background:linear-gradient(180deg,#5B21B6,#4C1D95) !important;color:#FFFFFF !important;}
-.hook-dot,.live-badge{color:#065F46 !important;font-size:12px !important;}
+:focus-visible{outline:2.5px solid #1A1714 !important;outline-offset:3px !important;border-radius:10px;}
+.dock-btn.primary{background:#E04F3E !important;color:#FFFDF9 !important;}
+.dock-btn.violet{background:#FFFDF9 !important;color:#1A1714 !important;}
+.hook-dot,.live-badge{color:#136B42 !important;font-size:12px !important;}
 .swarm-card{cursor:pointer;}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;scroll-behavior:auto !important;}
@@ -960,95 +956,95 @@ html,body{
   <svg class="room-backdrop" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs>
       <linearGradient id="studioFloor" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#F1F0F4"/>
-        <stop offset="100%" stop-color="#E6E5EB"/>
+        <stop offset="0%" stop-color="#F2E9DA"/>
+        <stop offset="100%" stop-color="#E8DCC8"/>
       </linearGradient>
       <linearGradient id="floorFade" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.0"/>
-        <stop offset="18%" stop-color="#FFFFFF" stop-opacity="0.55"/>
-        <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#FAF4EA" stop-opacity="0.0"/>
+        <stop offset="20%" stop-color="#FFFDF9" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#FAF4EA" stop-opacity="0"/>
       </linearGradient>
       <radialGradient id="keyLight" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
-        <stop offset="55%" stop-color="#FFFDFB" stop-opacity="0.45"/>
-        <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#FFFDF9" stop-opacity="0.95"/>
+        <stop offset="55%" stop-color="#FAF4EA" stop-opacity="0.40"/>
+        <stop offset="100%" stop-color="#FAF4EA" stop-opacity="0"/>
       </radialGradient>
-      <radialGradient id="podium" cx="50%" cy="40%" r="60%">
-        <stop offset="0%" stop-color="#FFFFFF"/>
-        <stop offset="100%" stop-color="#F4F3F7"/>
+      <radialGradient id="podium" cx="50%" cy="38%" r="62%">
+        <stop offset="0%" stop-color="#FFFDF9"/>
+        <stop offset="100%" stop-color="#F3EADC"/>
       </radialGradient>
       <radialGradient id="contact" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#2A2740" stop-opacity="0.16"/>
-        <stop offset="70%" stop-color="#2A2740" stop-opacity="0.05"/>
-        <stop offset="100%" stop-color="#2A2740" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#1A1714" stop-opacity="0.12"/>
+        <stop offset="70%" stop-color="#1A1714" stop-opacity="0.04"/>
+        <stop offset="100%" stop-color="#1A1714" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="shelfGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#FFFFFF"/>
-        <stop offset="100%" stop-color="#ECEBF0"/>
+        <stop offset="0%" stop-color="#FFFDF9"/>
+        <stop offset="100%" stop-color="#EDE3D2"/>
       </linearGradient>
       <filter id="softBlur" x="-20%" y="-50%" width="140%" height="200%">
         <feGaussianBlur stdDeviation="10"/>
       </filter>
     </defs>
 
-    <!-- Architectural floor plane with hairline seam -->
+    <!-- Warm architectural floor plane with hairline seam -->
     <rect x="0" y="640" width="1440" height="260" fill="url(#studioFloor)"/>
     <rect x="0" y="640" width="1440" height="90" fill="url(#floorFade)"/>
-    <line x1="0" y1="640" x2="1440" y2="640" stroke="#FFFFFF" stroke-width="2" opacity="0.9"/>
-    <line x1="0" y1="641.5" x2="1440" y2="641.5" stroke="#1C1A22" stroke-width="1" opacity="0.045"/>
+    <line x1="0" y1="640" x2="1440" y2="640" stroke="#FFFDF9" stroke-width="2" opacity="0.85"/>
+    <line x1="0" y1="641.5" x2="1440" y2="641.5" stroke="#1A1714" stroke-width="1" opacity="0.055"/>
 
     <!-- Ultra-soft studio key light (parallax target) -->
     <g class="parallax-light"><ellipse cx="720" cy="330" rx="560" ry="380" fill="url(#keyLight)"/></g>
 
-    <!-- Minimal studio podium + architectural floor shadow -->
-    <ellipse cx="720" cy="724" rx="470" ry="46" fill="url(#contact)" filter="url(#softBlur)"/>
-    <ellipse cx="720" cy="706" rx="420" ry="50" fill="#D9D7E0" opacity="0.55"/>
-    <ellipse cx="720" cy="700" rx="420" ry="50" fill="url(#podium)" stroke="#FFFFFF" stroke-width="2"/>
-    <ellipse cx="720" cy="700" rx="404" ry="42" fill="none" stroke="#1C1A22" stroke-width="1" opacity="0.05"/>
+    <!-- Minimal warm-ivory studio podium + architectural floor shadow -->
+    <g id="studio-podium">
+      <ellipse cx="720" cy="724" rx="470" ry="46" fill="url(#contact)" filter="url(#softBlur)"/>
+      <ellipse cx="720" cy="706" rx="420" ry="50" fill="#DDD0BC" opacity="0.60"/>
+      <ellipse cx="720" cy="700" rx="420" ry="50" fill="url(#podium)" stroke="#FFFDF9" stroke-width="2"/>
+      <ellipse cx="720" cy="700" rx="404" ry="42" fill="none" stroke="#1A1714" stroke-width="1" opacity="0.055"/>
+    </g>
 
     <!-- Stage-unlocked hairline arc (Married / Building a Family) -->
     <g id="prop-garland" style="display:none">
-      <path d="M470,250 Q720,120 970,250" fill="none" stroke="#D8D5E0" stroke-width="1.5"/>
-      <circle cx="560" cy="196" r="4" fill="#FF8BB7"/>
-      <circle cx="640" cy="168" r="3.5" fill="#E7C98A"/>
-      <circle cx="720" cy="160" r="4.5" fill="#FF6FA3"/>
-      <circle cx="800" cy="168" r="3.5" fill="#B9A8EE"/>
-      <circle cx="880" cy="196" r="4" fill="#FF8BB7"/>
+      <path d="M470,250 Q720,120 970,250" fill="none" stroke="#D7CBB8" stroke-width="1.5"/>
+      <circle cx="560" cy="196" r="4" fill="#E04F3E"/>
+      <circle cx="640" cy="168" r="3.5" fill="#D48A29"/>
+      <circle cx="720" cy="160" r="4.5" fill="#E04F3E"/>
+      <circle cx="800" cy="168" r="3.5" fill="#5D7D6A"/>
+      <circle cx="880" cy="196" r="4" fill="#E04F3E"/>
     </g>
 
     <!-- Minimal studio shelf (left) -->
     <g id="studio-shelf" opacity="0.95">
-      <rect x="176" y="566" width="190" height="7" rx="3.5" fill="url(#shelfGrad)" stroke="#1C1A22" stroke-opacity="0.06"/>
-      <rect x="196" y="573" width="3" height="66" fill="#DEDDE4"/>
-      <rect x="343" y="573" width="3" height="66" fill="#DEDDE4"/>
-      <ellipse cx="271" cy="642" rx="96" ry="7" fill="#2A2740" opacity="0.05" filter="url(#softBlur)"/>
+      <rect x="176" y="566" width="190" height="7" rx="3.5" fill="url(#shelfGrad)" stroke="#1A1714" stroke-opacity="0.08"/>
+      <rect x="196" y="573" width="3" height="66" fill="#DDD0BC"/>
+      <rect x="343" y="573" width="3" height="66" fill="#DDD0BC"/>
+      <ellipse cx="271" cy="642" rx="96" ry="7" fill="#1A1714" opacity="0.05" filter="url(#softBlur)"/>
     </g>
 
     <!-- Studio plant on shelf (Official+) -->
-    <g id="prop-plant" style="display:none" transform="translate(214, 486)">
-      <path d="M36,52 L74,52 L69,80 Q55,85 41,80 Z" fill="#F4F3F6" stroke="#E2E0E8" stroke-width="1.5"/>
-      <rect x="32" y="46" width="46" height="8" rx="4" fill="#FFFFFF" stroke="#E2E0E8" stroke-width="1.2"/>
-      <path d="M55,48 C36,34 30,14 46,10 C56,8 60,30 55,48 Z" fill="#7FBF9A"/>
-      <path d="M55,48 C74,34 82,16 66,10 C56,7 52,30 55,48 Z" fill="#5FA982"/>
-      <path d="M55,48 C47,28 50,4 55,2 C61,4 63,28 55,48 Z" fill="#95CDAA"/>
+    <g id="prop-plant" style="display:none">
+      <rect x="236" y="534" width="32" height="32" rx="7" fill="#FFFDF9" stroke="#DDD0BC" stroke-width="1.5"/>
+      <path d="M252,534 C244,512 228,504 222,494 C236,498 248,508 252,526 Z" fill="#6F9A7E"/>
+      <path d="M252,534 C258,508 274,498 282,488 C272,506 262,516 254,532 Z" fill="#557D63"/>
+      <path d="M252,534 C250,506 252,486 256,474 C258,492 256,512 252,534 Z" fill="#82AC91"/>
     </g>
 
     <!-- Sculptural studio floor lamp (right, Moving In+) -->
-    <g id="prop-lamp" style="display:none" transform="translate(1130, 440)">
-      <circle cx="56" cy="60" r="78" fill="#FFE9B8" opacity="0.20"/>
-      <rect x="53" y="96" width="5" height="168" rx="2.5" fill="#CFCDD6"/>
-      <ellipse cx="55.5" cy="266" rx="34" ry="6" fill="#DEDD E4".replace(" ", "")/>
-      <path d="M22,98 Q56,34 90,98 Z" fill="#FFFFFF" stroke="#E3E1E9" stroke-width="2"/>
-      <ellipse cx="56" cy="98" rx="34" ry="5" fill="#FFF3D6"/>
+    <g id="prop-lamp" style="display:none">
+      <ellipse cx="1162" cy="656" rx="34" ry="8" fill="#1A1714" opacity="0.06"/>
+      <rect x="1136" y="646" width="52" height="8" rx="4" fill="#DDD0BC"/>
+      <rect x="1160.5" y="458" width="3" height="190" fill="#D4C7B2"/>
+      <path d="M1132,462 Q1162,420 1192,462 Z" fill="#FFFDF9" stroke="#DDD0BC" stroke-width="1.5"/>
+      <ellipse cx="1162" cy="486" rx="58" ry="34" fill="#FDE6B8" opacity="0.28" filter="url(#softBlur)"/>
     </g>
 
     <!-- Minimal ceramic cup on shelf (First Date / Dating) -->
-    <g id="prop-coffee" style="display:none" transform="translate(292, 520)">
-      <ellipse cx="26" cy="46" rx="26" ry="4" fill="#2A2740" opacity="0.06"/>
-      <rect x="6" y="16" width="34" height="28" rx="8" fill="#FFFFFF" stroke="#E2E0E8" stroke-width="1.5"/>
-      <path d="M40,22 Q50,22 50,29 Q50,36 40,36" fill="none" stroke="#E2E0E8" stroke-width="3" stroke-linecap="round"/>
-      <path d="M17,10 Q14,4 18,-1" fill="none" stroke="#C9C6D3" stroke-width="2" stroke-linecap="round"/>
-      <path d="M29,10 Q26,4 30,-1" fill="none" stroke="#C9C6D3" stroke-width="2" stroke-linecap="round"/>
+    <g id="prop-coffee">
+      <rect x="298" y="538" width="26" height="28" rx="6" fill="#FFFDF9" stroke="#DDD0BC" stroke-width="1.5"/>
+      <path d="M324,545 Q334,545 334,552 Q334,559 324,559" fill="none" stroke="#DDD0BC" stroke-width="2"/>
+      <path d="M307,530 Q305,523 308,517" fill="none" stroke="#B8AC9B" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M315,530 Q313,523 316,517" fill="none" stroke="#B8AC9B" stroke-width="1.6" stroke-linecap="round"/>
     </g>
   </svg>
 
@@ -1254,7 +1250,7 @@ html,body{
         <path d="M40 66 C40 66 13 48 13 29 C13 19 21 12 30 12 C35 12 38.5 14.8 40 18.2 C41.5 14.8 45 12 50 12 C59 12 67 19 67 29 C67 48 40 66 40 66 Z" fill="#FF5E99"/>
         <path d="M26 22 C22 24 20 29 22 33" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
         <circle cx="10" cy="14" r="4" fill="#FFD166"/>
-        <circle cx="70" cy="16" r="3.5" fill="#A855F7"/>
+        <circle cx="70" cy="16" r="3.5" fill="#1E9E63"/>
         <circle cx="68" cy="58" r="3" fill="#34D399"/>
         <circle cx="12" cy="56" r="3" fill="#FF8BB7"/>
       </svg>
@@ -1289,7 +1285,7 @@ html,body{
     claude:  { aTop:"#FF9F7A", aMid:"#E57A5C", aBot:"#C4583B", aGlow:"#FFD4C2", pTop:"#D896FF", pMid:"#B06BF5", pBot:"#863FD1", pGlow:"#F2D9FF" },
     grok:    { aTop:"#78A6FF", aMid:"#4478F2", aBot:"#2953BD", aGlow:"#C6DCFF", pTop:"#FFD06B", pMid:"#F5A524", pBot:"#D47B06", pGlow:"#FFEBB8" },
     cursor:  { aTop:"#6EE7F5", aMid:"#0FB5C9", aBot:"#098499", aGlow:"#C7F7FC", pTop:"#FF9BB0", pMid:"#FB6F8C", pBot:"#D64566", pGlow:"#FFD6DF" },
-    muse:    { aTop:"#5EEAD4", aMid:"#14B88A", aBot:"#0B8765", aGlow:"#C7FAF0", pTop:"#C4B5FD", pMid:"#8B5CF6", pBot:"#6D28D9", pGlow:"#E9E0FF" },
+    muse:    { aTop:"#5EEAD4", aMid:"#14B88A", aBot:"#0B8765", aGlow:"#C7FAF0", pTop:"#C4B5FD", pMid:"#6B635B", pBot:"#6D28D9", pGlow:"#E9E0FF" },
     gemini:  { aTop:"#93C5FD", aMid:"#3B82F6", aBot:"#1D4ED8", aGlow:"#DBEAFE", pTop:"#F9A8D4", pMid:"#EC4899", pBot:"#BE185D", pGlow:"#FCE7F3" },
     gpt:     { aTop:"#6EE7B7", aMid:"#10B981", aBot:"#047857", aGlow:"#D1FAE5", pTop:"#FDBA74", pMid:"#F97316", pBot:"#C2410C", pGlow:"#FFEDD5" }
   };
@@ -1308,208 +1304,307 @@ html,body{
   function cap(s){ return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
   function paletteFor(agent){
     var k = String(agent || "claude").toLowerCase();
-    for (var key in PALETTES) {
-      if (k === key || k.indexOf(key) === 0) return PALETTES[key];
-    }
-    return PALETTES.claude;
+    var map = {
+      "grok":       { aTop:"#2C2C30", aMid:"#18181A", aBot:"#0F0F11", aAccent:"#3A3A40", pHair1:"#6E422E", pHair2:"#5C3524", pHair3:"#3E2115", pDress1:"#E55E6C", pDress2:"#D84B5A", pDress3:"#B33443", pTrim:"#FAF4EA" },
+      "claude":     { aTop:"#E89678", aMid:"#D97757", aBot:"#B85A3B", aAccent:"#FAF4EA", pHair1:"#442F28", pHair2:"#2D1D18", pHair3:"#1D120E", pDress1:"#7B9C88", pDress2:"#5E7F6B", pDress3:"#466251", pTrim:"#FAF4EA" },
+      "grok-build": { aTop:"#4C4C54", aMid:"#2F2F35", aBot:"#1E1E23", aAccent:"#D48A29", pHair1:"#6A3426", pHair2:"#4C2217", pHair3:"#33150E", pDress1:"#E6AB46", pDress2:"#CC8E2A", pDress3:"#A66F1B", pTrim:"#FAF4EA" },
+      "codex":      { aTop:"#3E8E7F", aMid:"#266B5E", aBot:"#194C42", aAccent:"#E6B85C", pHair1:"#E7C37E", pHair2:"#CEA356", pHair3:"#AA8036", pDress1:"#E67458", pDress2:"#CC593E", pDress3:"#A84029", pTrim:"#FAF4EA" },
+      "gemini":     { aTop:"#5E7092", aMid:"#3F4F6E", aBot:"#2B364E", aAccent:"#E6B85C", pHair1:"#313F5C", pHair2:"#1F293F", pHair3:"#141B2B", pDress1:"#B66D86", pDress2:"#955168", pDress3:"#73394D", pTrim:"#FAF4EA" },
+      "muse":       { aTop:"#BE8D64", aMid:"#966742", aBot:"#704A2C", aAccent:"#F6EEE2", pHair1:"#5D3B2C", pHair2:"#40261A", pHair3:"#2B180F", pDress1:"#8B925A", pDress2:"#6E7543", pDress3:"#535930", pTrim:"#FAF4EA" }
+    };
+    return map[k] || map["claude"];
   }
 
-  /* Hand-crafted adorable Pou-style AI companion SVG */
+  /* v12 Editorial Matte-Clay Figurines: unmistakable male agents + distinct female partners */
   function buildCharacterSVG(opts){
     var uid = opts.uid;
-    var role = opts.role; // "agent" | "partner"
-    var mood = opts.mood || "happy";
-    var topC = opts.topC, midC = opts.midC, botC = opts.botC, glowC = opts.glowC;
+    var role = opts.role;
+    var agentKey = String(opts.agent || "claude").toLowerCase();
+    var mood = (opts.mood || "happy").toLowerCase();
+    var pal = paletteFor(agentKey);
     var lookDir = role === "agent" ? 2.5 : -2.5;
-    if (mood === "distant") lookDir = role === "agent" ? -4 : 4;
 
-    /* Eyes by mood */
-    var eyes = "";
-    if (mood === "ecstatic") {
-      eyes = ''
-        + '<g class="eye-blink">'
-        + '  <ellipse cx="80" cy="112" rx="14.5" ry="17" fill="#231B33"/>'
-        + '  <ellipse cx="140" cy="112" rx="14.5" ry="17" fill="#231B33"/>'
-        + '  <circle cx="' + (76 + lookDir) + '" cy="105" r="6" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (136 + lookDir) + '" cy="105" r="6" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (85 + lookDir*0.5) + '" cy="118" r="2.8" fill="#FFFFFF" class="gaze-dot" opacity="0.9"/>'
-        + '  <circle cx="' + (145 + lookDir*0.5) + '" cy="118" r="2.8" fill="#FFFFFF" class="gaze-dot" opacity="0.9"/>'
-        + '  <path d="M77 100 l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 z" fill="#FFF7C2" opacity="0.9" transform="translate(-4,2) scale(0.55)"/>'
-        + '</g>';
-    } else if (mood === "annoyed") {
-      eyes = ''
-        + '<g class="eye-blink">'
-        + '  <ellipse cx="80" cy="114" rx="13" ry="14" fill="#231B33"/>'
-        + '  <ellipse cx="140" cy="114" rx="13" ry="14" fill="#231B33"/>'
-        + '  <circle cx="' + (77 + lookDir) + '" cy="109" r="4.6" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (137 + lookDir) + '" cy="109" r="4.6" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <path d="M64 96 L94 103" stroke="#231B33" stroke-width="5" stroke-linecap="round"/>'
-        + '  <path d="M156 96 L126 103" stroke="#231B33" stroke-width="5" stroke-linecap="round"/>'
-        + '</g>';
-    } else if (mood === "heartbroken") {
-      eyes = ''
-        + '<g class="eye-blink">'
-        + '  <ellipse cx="80" cy="115" rx="13.5" ry="15" fill="#231B33"/>'
-        + '  <ellipse cx="140" cy="115" rx="13.5" ry="15" fill="#231B33"/>'
-        + '  <circle cx="77" cy="110" r="5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="137" cy="110" r="5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <ellipse cx="80" cy="126" rx="8" ry="3.5" fill="#93C5FD" opacity="0.85"/>'
-        + '  <ellipse cx="140" cy="126" rx="8" ry="3.5" fill="#93C5FD" opacity="0.85"/>'
-        + '  <path d="M64 132 Q60 144 66 146 Q72 144 68 132 Z" fill="#60A5FA"/>'
-        + '</g>';
-    } else if (mood === "chill") {
-      eyes = ''
-        + '<g class="eye-blink">'
-        + '  <ellipse cx="80" cy="114" rx="13.5" ry="14.5" fill="#231B33"/>'
-        + '  <ellipse cx="140" cy="114" rx="13.5" ry="14.5" fill="#231B33"/>'
-        + '  <circle cx="' + (76 + lookDir) + '" cy="109" r="5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (136 + lookDir) + '" cy="109" r="5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <path d="M65 104 Q80 99 95 104" fill="none" stroke="' + midC + '" stroke-width="6" stroke-linecap="round"/>'
-        + '  <path d="M125 104 Q140 99 155 104" fill="none" stroke="' + midC + '" stroke-width="6" stroke-linecap="round"/>'
-        + '</g>';
-    } else {
-      eyes = ''
-        + '<g class="eye-blink">'
-        + '  <ellipse cx="80" cy="113" rx="14" ry="16" fill="#231B33"/>'
-        + '  <ellipse cx="140" cy="113" rx="14" ry="16" fill="#231B33"/>'
-        + '  <circle cx="' + (76 + lookDir) + '" cy="106" r="5.5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (136 + lookDir) + '" cy="106" r="5.5" fill="#FFFFFF" class="gaze-dot"/>'
-        + '  <circle cx="' + (84 + lookDir*0.5) + '" cy="118" r="2.5" fill="#FFFFFF" class="gaze-dot" opacity="0.85"/>'
-        + '  <circle cx="' + (144 + lookDir*0.5) + '" cy="118" r="2.5" fill="#FFFFFF" class="gaze-dot" opacity="0.85"/>'
-        + '</g>';
-    }
-
-    /* Mouth by mood */
-    var mouth = '<path d="M98 134 Q110 146 122 134" fill="none" stroke="#231B33" stroke-width="4.5" stroke-linecap="round"/>';
-    if (mood === "ecstatic") {
-      mouth = '<path d="M94 132 Q110 152 126 132 Z" fill="#231B33"/>'
-            + '<path d="M101 141 Q110 148 119 141" fill="#FF7EA5"/>';
-    } else if (mood === "annoyed" || mood === "distant") {
-      mouth = '<path d="M100 139 Q110 133 120 139" fill="none" stroke="#231B33" stroke-width="4.5" stroke-linecap="round"/>';
-    } else if (mood === "heartbroken") {
-      mouth = '<path d="M98 142 Q110 131 122 142" fill="none" stroke="#231B33" stroke-width="4.5" stroke-linecap="round"/>';
-    }
-
-    /* Cute agent accessory on top of head */
-    var topper = "";
     if (role === "agent") {
-      // Cute AI agent antenna with glowing bobble
-      topper = ''
-        + '<g class="antenna-bob">'
-        + '  <path d="M110 50 Q114 26 122 18" fill="none" stroke="' + botC + '" stroke-width="6.5" stroke-linecap="round"/>'
-        + '  <circle cx="124" cy="16" r="10.5" fill="' + glowC + '" stroke="' + midC + '" stroke-width="3.5"/>'
-        + '  <circle cx="121" cy="13" r="3.2" fill="#FFFFFF"/>'
+      var isGrok = agentKey === "grok";
+      var isBuilder = agentKey === "grok-build";
+      var isCodex = agentKey === "codex";
+      var isGemini = agentKey === "gemini";
+      var isMuse = agentKey === "muse";
+
+      var aEyes = "";
+      if (isGrok) {
+        /* Approved v12 Grok: big, completely uniform pure-white (#FFFFFF) eyes, ZERO gray shading, ZERO secondary dot */
+        if (mood === "sleepy") {
+          aEyes = ''
+            + '<g class="eye-blink">'
+            + '  <ellipse cx="' + (85 + lookDir * 0.5) + '" cy="97" rx="14" ry="7" fill="#FFFFFF" class="gaze-dot"/>'
+            + '  <ellipse cx="' + (135 + lookDir * 0.5) + '" cy="97" rx="14" ry="7" fill="#FFFFFF" class="gaze-dot"/>'
+            + '</g>';
+        } else {
+          aEyes = ''
+            + '<g class="eye-blink">'
+            + '  <ellipse cx="' + (85 + lookDir * 0.5) + '" cy="95" rx="15" ry="18.5" fill="#FFFFFF" class="gaze-dot"/>'
+            + '  <ellipse cx="' + (135 + lookDir * 0.5) + '" cy="95" rx="15" ry="18.5" fill="#FFFFFF" class="gaze-dot"/>'
+            + '</g>';
+        }
+      } else {
+        if (mood === "sleepy") {
+          aEyes = ''
+            + '<g class="eye-blink">'
+            + '  <path d="M77,98 Q87,104 97,98" fill="none" stroke="#1A1714" stroke-width="3.6" stroke-linecap="round"/>'
+            + '  <path d="M123,98 Q133,104 143,98" fill="none" stroke="#1A1714" stroke-width="3.6" stroke-linecap="round"/>'
+            + '</g>';
+        } else {
+          aEyes = ''
+            + '<g class="eye-blink">'
+            + '  <ellipse cx="87" cy="96" rx="8.5" ry="10" fill="#1A1714"/>'
+            + '  <ellipse cx="133" cy="96" rx="8.5" ry="10" fill="#1A1714"/>'
+            + '  <circle cx="' + (84.5 + lookDir) + '" cy="92.5" r="3" fill="#FFFDF9" class="gaze-dot"/>'
+            + '  <circle cx="' + (130.5 + lookDir) + '" cy="92.5" r="3" fill="#FFFDF9" class="gaze-dot"/>'
+            + '</g>';
+        }
+      }
+
+      var aMouth = "";
+      var mouthStroke = isGrok ? "#45454C" : "#1A1714";
+      if (isGrok) {
+        aMouth = (mood === "ecstatic" || mood === "happy")
+          ? '<path d="M100,122 Q110,128 120,122" fill="none" stroke="#45454C" stroke-width="2.6" stroke-linecap="round"/>'
+          : (mood === "sulking"
+              ? '<path d="M102,126 Q110,122 118,126" fill="none" stroke="#45454C" stroke-width="2.6" stroke-linecap="round"/>'
+              : '<line x1="102" y1="123" x2="118" y2="123" stroke="#45454C" stroke-width="2.6" stroke-linecap="round"/>');
+      } else if (mood === "ecstatic") {
+        aMouth = '<path d="M97,115 Q110,128 123,115" fill="none" stroke="' + mouthStroke + '" stroke-width="3.2" stroke-linecap="round"/>';
+      } else if (mood === "sulking" || mood === "worried") {
+        aMouth = '<path d="M100,121 Q110,115 120,121" fill="none" stroke="' + mouthStroke + '" stroke-width="3" stroke-linecap="round"/>';
+      } else {
+        aMouth = '<path d="M100,116 Q110,124 120,116" fill="none" stroke="' + mouthStroke + '" stroke-width="3" stroke-linecap="round"/>';
+      }
+
+      var aAccessory = "";
+      if (isBuilder) {
+        aAccessory = ''
+          + '<path d="M58,66 Q110,46 162,66 Q158,54 110,42 Q62,54 58,66 Z" fill="#1A1714" opacity="0.55"/>'
+          + '<circle cx="132" cy="166" r="5.5" fill="' + pal.aAccent + '"/>';
+      } else if (isCodex) {
+        aAccessory = ''
+          + '<circle cx="87" cy="96" r="14.5" fill="none" stroke="#E6B85C" stroke-width="2.6" opacity="0.9"/>'
+          + '<circle cx="133" cy="96" r="14.5" fill="none" stroke="#E6B85C" stroke-width="2.6" opacity="0.9"/>'
+          + '<line x1="101.5" y1="96" x2="118.5" y2="96" stroke="#E6B85C" stroke-width="2.6" opacity="0.9"/>';
+      } else if (isGemini) {
+        aAccessory = ''
+          + '<path d="M128,158 L131,164 L137,167 L131,170 L128,176 L125,170 L119,167 L125,164 Z" fill="' + pal.aAccent + '"/>'
+          + '<circle cx="139" cy="159" r="2.5" fill="' + pal.aAccent + '" opacity="0.85"/>';
+      } else if (isMuse) {
+        aAccessory = ''
+          + '<path d="M72,140 Q110,154 148,140 Q146,154 110,160 Q74,154 72,140 Z" fill="' + pal.aAccent + '"/>'
+          + '<rect x="122" y="150" width="13" height="24" rx="6" fill="' + pal.aAccent + '"/>';
+      } else if (!isGrok) {
+        aAccessory = '<path d="M90,141 L110,154 L130,141" fill="none" stroke="' + pal.aAccent + '" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>';
+      }
+
+      var aBlush = isGrok ? "" : ''
+        + '<ellipse cx="69" cy="109" rx="7.5" ry="4" fill="#E04F3E" opacity="0.18"/>'
+        + '<ellipse cx="151" cy="109" rx="7.5" ry="4" fill="#E04F3E" opacity="0.18"/>';
+
+      return ''
+        + '<svg class="char-svg" viewBox="0 0 220 240" aria-hidden="true">'
+        + '  <defs>'
+        + '    <radialGradient id="ag-head-' + uid + '" cx="36%" cy="28%" r="74%">'
+        + '      <stop offset="0%" stop-color="' + pal.aTop + '"/>'
+        + '      <stop offset="58%" stop-color="' + pal.aMid + '"/>'
+        + '      <stop offset="100%" stop-color="' + pal.aBot + '"/>'
+        + '    </radialGradient>'
+        + '    <linearGradient id="ag-body-' + uid + '" x1="25%" y1="0%" x2="75%" y2="100%">'
+        + '      <stop offset="0%" stop-color="' + pal.aTop + '"/>'
+        + '      <stop offset="52%" stop-color="' + pal.aMid + '"/>'
+        + '      <stop offset="100%" stop-color="' + pal.aBot + '"/>'
+        + '    </linearGradient>'
+        + '  </defs>'
+        + '  <ellipse cx="110" cy="222" rx="54" ry="10.5" fill="#1A1714" opacity="0.11"/>'
+        + '  <g class="char-body-anim">'
+        + '    <ellipse cx="90" cy="212" rx="14" ry="8.5" fill="' + pal.aBot + '"/>'
+        + '    <ellipse cx="130" cy="212" rx="14" ry="8.5" fill="' + pal.aBot + '"/>'
+        + '    <rect x="44" y="144" width="22" height="46" rx="11" transform="rotate(14 55 167)" fill="url(#ag-body-' + uid + ')"/>'
+        + '    <rect x="154" y="144" width="22" height="46" rx="11" transform="rotate(-14 165 167)" fill="url(#ag-body-' + uid + ')"/>'
+        + '    <path d="M62,152 C62,135 80,128 110,128 C140,128 158,135 158,152 L154,198 C153,209 138,214 110,214 C82,214 67,209 66,198 Z" fill="url(#ag-body-' + uid + ')"/>'
+        + '    <rect x="52" y="42" width="116" height="98" rx="48" fill="url(#ag-head-' + uid + ')"/>'
+        + aBlush
+        + aEyes
+        + aMouth
+        + aAccessory
+        + '  </g>'
+        + '</svg>';
+    }
+
+    var hairBack = "";
+    var hairFront = "";
+    if (agentKey === "grok") {
+      hairBack = ''
+        + '<path d="M150,76 C178,76 190,104 184,138 C179,154 162,154 156,140 C152,126 156,104 146,92 Z" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<ellipse cx="155" cy="84" rx="8" ry="12" transform="rotate(-18 155 84)" fill="#FAF4EA"/>'
+        + '<path d="M56,92 C54,54 78,34 110,34 C142,34 164,54 162,92 L158,128 C156,138 144,142 134,138 L86,138 C76,142 64,138 62,128 Z" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M58,82 C62,48 86,36 112,36 C138,36 158,50 160,80 C144,68 126,64 110,66 C92,68 74,74 58,82 Z" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<path d="M58,76 C56,94 60,114 68,124 C66,106 68,88 74,76 Z" fill="' + pal.pHair2 + '"/>';
+    } else if (agentKey === "claude") {
+      hairBack = ''
+        + '<path d="M52,96 C50,52 74,34 110,34 C146,34 170,52 168,96 C172,118 166,138 154,144 C144,148 134,142 128,136 L92,136 C86,142 76,148 66,144 C54,138 48,118 52,96 Z" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M58,80 C64,46 88,36 110,36 C134,36 156,48 162,80 C148,70 132,62 114,62 C92,62 74,72 58,80 Z" fill="url(#pt-hair-' + uid + ')"/>';
+    } else if (agentKey === "grok-build") {
+      hairBack = ''
+        + '<circle cx="110" cy="30" r="22" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<rect x="92" y="24" width="36" height="5" rx="2.5" transform="rotate(-10 110 26.5)" fill="#FAF4EA"/>'
+        + '<path d="M58,88 C58,52 80,38 110,38 C140,38 162,52 162,88 L156,118 L64,118 Z" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M60,78 C66,48 88,38 110,38 C132,38 154,48 160,78 C142,66 126,64 110,64 C94,64 78,66 60,78 Z" fill="url(#pt-hair-' + uid + ')"/>';
+    } else if (agentKey === "codex") {
+      hairBack = ''
+        + '<path d="M52,94 C52,50 76,34 110,34 C144,34 168,50 168,94 L170,144 C170,154 156,158 148,150 L72,150 C64,158 50,154 50,144 Z" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M58,80 C62,48 84,36 110,36 C136,36 158,48 162,80 L146,74 L132,78 L116,72 L98,78 L80,73 Z" fill="url(#pt-hair-' + uid + ')"/>';
+    } else if (agentKey === "gemini") {
+      hairBack = ''
+        + '<path d="M54,94 C54,50 76,34 110,34 C144,34 166,50 166,94 L164,140 C162,148 150,150 144,144 L76,144 C70,150 58,148 56,140 Z" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M58,80 C64,46 86,36 110,36 C134,36 156,46 162,80 C144,68 126,64 110,64 C94,64 76,68 58,80 Z" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<rect x="70" y="64" width="14" height="4.5" rx="2.2" transform="rotate(-18 77 66)" fill="#E6B85C"/>'
+        + '<rect x="136" y="64" width="14" height="4.5" rx="2.2" transform="rotate(18 143 66)" fill="#E6B85C"/>';
+    } else {
+      hairBack = ''
+        + '<circle cx="62" cy="76" r="22" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="158" cy="76" r="22" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="58" cy="108" r="20" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="162" cy="108" r="20" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="78" cy="48" r="22" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="142" cy="48" r="22" fill="url(#pt-hair-' + uid + ')"/>'
+        + '<circle cx="110" cy="42" r="24" fill="url(#pt-hair-' + uid + ')"/>';
+      hairFront = ''
+        + '<path d="M62,76 C70,48 90,40 110,40 C130,40 150,48 158,76 C142,66 126,64 110,64 C94,64 78,66 62,76 Z" fill="url(#pt-hair-' + uid + ')"/>';
+    }
+
+    var pEyes = "";
+    if (mood === "sleepy") {
+      pEyes = ''
+        + '<g class="eye-blink">'
+        + '  <path d="M80,99 Q89,105 98,99" fill="none" stroke="#231A16" stroke-width="3.2" stroke-linecap="round"/>'
+        + '  <path d="M122,99 Q131,105 140,99" fill="none" stroke="#231A16" stroke-width="3.2" stroke-linecap="round"/>'
         + '</g>';
     } else {
-      // Cute pastel heart-tuft / bow antenna for partner
-      topper = ''
-        + '<g class="antenna-bob">'
-        + '  <path d="M110 50 Q106 28 98 20" fill="none" stroke="' + botC + '" stroke-width="6.5" stroke-linecap="round"/>'
-        + '  <path d="M97 26 C97 26 83 18 83 10 C83 5 87 2 91 2 C94 2 96 4 97 6 C98 4 100 2 103 2 C107 2 111 5 111 10 C111 18 97 26 97 26 Z" fill="#FF6FA3" stroke="#FFFFFF" stroke-width="2.5"/>'
+      pEyes = ''
+        + '<g class="eye-blink">'
+        + '  <ellipse cx="89" cy="97" rx="7.5" ry="9" fill="#231A16"/>'
+        + '  <ellipse cx="131" cy="97" rx="7.5" ry="9" fill="#231A16"/>'
+        + '  <circle cx="' + (86.8 + lookDir) + '" cy="93.8" r="2.7" fill="#FFFDF9" class="gaze-dot"/>'
+        + '  <circle cx="' + (128.8 + lookDir) + '" cy="93.8" r="2.7" fill="#FFFDF9" class="gaze-dot"/>'
+        + '  <path d="M79,91 Q82,88 85,89" fill="none" stroke="#231A16" stroke-width="2" stroke-linecap="round"/>'
+        + '  <path d="M141,91 Q138,88 135,89" fill="none" stroke="#231A16" stroke-width="2" stroke-linecap="round"/>'
         + '</g>';
     }
 
-    /* Little agent chest badge (tiny sparkle / code heart) */
-    var badge = role === "agent"
-      ? '<rect x="97" y="154" width="26" height="15" rx="7.5" fill="#FFFFFF" opacity="0.28"/><circle cx="105" cy="161.5" r="2.5" fill="#FFFFFF" opacity="0.85"/><circle cx="115" cy="161.5" r="2.5" fill="#FFFFFF" opacity="0.85"/>'
-      : '<path d="M110 168 C110 168 100 161.5 100 156 C100 153 102.5 151 105 151 C107 151 108.8 152.2 110 153.8 C111.2 152.2 113 151 115 151 C117.5 151 120 153 120 156 C120 161.5 110 168 110 168 Z" fill="#FFFFFF" opacity="0.35"/>';
-
-    /* Stubby adorable arms */
-    var arms = ''
-      + '<ellipse cx="34" cy="134" rx="16" ry="12" transform="rotate(-24 34 134)" fill="url(#body-' + uid + ')"/>'
-      + '<ellipse cx="186" cy="134" rx="16" ry="12" transform="rotate(24 186 134)" fill="url(#body-' + uid + ')"/>';
+    var pMouth = "";
+    if (mood === "ecstatic") {
+      pMouth = '<path d="M100,115 Q110,126 120,115" fill="none" stroke="#231A16" stroke-width="2.8" stroke-linecap="round"/>';
+    } else if (mood === "sulking" || mood === "worried") {
+      pMouth = '<path d="M102,120 Q110,114 118,120" fill="none" stroke="#231A16" stroke-width="2.6" stroke-linecap="round"/>';
+    } else {
+      pMouth = '<path d="M102,116 Q110,122.5 118,116" fill="none" stroke="#231A16" stroke-width="2.7" stroke-linecap="round"/>';
+    }
 
     return ''
-      + '<svg class="char-svg" viewBox="0 0 220 210" aria-hidden="true">'
+      + '<svg class="char-svg" viewBox="0 0 220 240" aria-hidden="true">'
       + '  <defs>'
-      + '    <radialGradient id="body-' + uid + '" cx="36%" cy="26%" r="72%">'
-      + '      <stop offset="0%" stop-color="' + topC + '"/>'
-      + '      <stop offset="56%" stop-color="' + midC + '"/>'
-      + '      <stop offset="100%" stop-color="' + botC + '"/>'
+      + '    <radialGradient id="pt-skin-' + uid + '" cx="38%" cy="30%" r="72%">'
+      + '      <stop offset="0%" stop-color="#FDF2E7"/>'
+      + '      <stop offset="65%" stop-color="#F5DFC9"/>'
+      + '      <stop offset="100%" stop-color="#E7C9AD"/>'
       + '    </radialGradient>'
+      + '    <linearGradient id="pt-hair-' + uid + '" x1="25%" y1="0%" x2="75%" y2="100%">'
+      + '      <stop offset="0%" stop-color="' + pal.pHair1 + '"/>'
+      + '      <stop offset="55%" stop-color="' + pal.pHair2 + '"/>'
+      + '      <stop offset="100%" stop-color="' + pal.pHair3 + '"/>'
+      + '    </linearGradient>'
+      + '    <linearGradient id="pt-dress-' + uid + '" x1="25%" y1="0%" x2="75%" y2="100%">'
+      + '      <stop offset="0%" stop-color="' + pal.pDress1 + '"/>'
+      + '      <stop offset="55%" stop-color="' + pal.pDress2 + '"/>'
+      + '      <stop offset="100%" stop-color="' + pal.pDress3 + '"/>'
+      + '    </linearGradient>'
       + '  </defs>'
-      + '  <!-- Ground contact shadow -->'
-      + '  <ellipse cx="110" cy="194" rx="68" ry="12" fill="#5D4478" opacity="0.16"/>'
+      + '  <ellipse cx="110" cy="222" rx="52" ry="10.5" fill="#1A1714" opacity="0.11"/>'
       + '  <g class="char-body-anim">'
-      +      topper
-      +      arms
-      + '    <!-- Pou-inspired soft pear/gumdrop plush body -->'
-      + '    <path d="M110 44 C156 44 184 86 188 134 C191 170 162 190 110 190 C58 190 29 170 32 134 C36 86 64 44 110 44 Z" fill="url(#body-' + uid + ')"/>'
-      + '    <!-- Glossy forehead highlight -->'
-      + '    <ellipse cx="82" cy="70" rx="22" ry="10" transform="rotate(-22 82 70)" fill="#FFFFFF" opacity="0.34"/>'
-      + '    <circle cx="62" cy="84" r="5" fill="#FFFFFF" opacity="0.28"/>'
-      + '    <!-- Rosy blush cheeks -->'
-      + '    <ellipse class="blush" cx="59" cy="130" rx="13" ry="8" fill="#FF6B9D" opacity="' + (mood === "ecstatic" ? "0.58" : "0.42") + '"/>'
-      + '    <ellipse class="blush" cx="161" cy="130" rx="13" ry="8" fill="#FF6B9D" opacity="' + (mood === "ecstatic" ? "0.58" : "0.42") + '"/>'
-      +      eyes
-      + (role === "partner" && mood !== "annoyed" ? '<g class="jealous-brow"><path d="M65 98 L95 92" stroke="#231B33" stroke-width="5" stroke-linecap="round"/><path d="M155 98 L125 92" stroke="#231B33" stroke-width="5" stroke-linecap="round"/></g>' : '')
-      +      mouth
-      +      badge
+      + hairBack
+      + '    <ellipse cx="94" cy="213" rx="11.5" ry="7.5" fill="' + pal.pDress3 + '"/>'
+      + '    <ellipse cx="126" cy="213" rx="11.5" ry="7.5" fill="' + pal.pDress3 + '"/>'
+      + '    <rect x="52" y="144" width="19" height="42" rx="9.5" transform="rotate(16 61.5 165)" fill="url(#pt-skin-' + uid + ')"/>'
+      + '    <rect x="149" y="144" width="19" height="42" rx="9.5" transform="rotate(-16 158.5 165)" fill="url(#pt-skin-' + uid + ')"/>'
+      + '    <path d="M76,140 C82,131 94,129 110,129 C126,129 138,131 144,140 L162,202 C164,210 144,214 110,214 C76,214 56,210 58,202 Z" fill="url(#pt-dress-' + uid + ')"/>'
+      + '    <path d="M88,135 Q110,148 132,135" fill="none" stroke="' + pal.pTrim + '" stroke-width="4.5" stroke-linecap="round"/>'
+      + '    <path d="M62,200 Q110,208 158,200" fill="none" stroke="' + pal.pTrim + '" stroke-width="3.5" stroke-linecap="round" opacity="0.92"/>'
+      + '    <rect x="62" y="48" width="96" height="88" rx="44" fill="url(#pt-skin-' + uid + ')"/>'
+      + '    <ellipse cx="75" cy="108" rx="7.5" ry="4" fill="#E48473" opacity="0.34"/>'
+      + '    <ellipse cx="145" cy="108" rx="7.5" ry="4" fill="#E48473" opacity="0.34"/>'
+      + pEyes
+      + pMouth
+      + hairFront
       + '  </g>'
       + '</svg>';
   }
 
-  /* Tiny mini-muñequito baby helper SVG */
+  var BABY_COLORS = [
+    { top:"#E89678", mid:"#D97757", bot:"#B85A3B" },
+    { top:"#7B9C88", mid:"#5E7F6B", bot:"#466251" },
+    { top:"#E6AB46", mid:"#CC8E2A", bot:"#A66F1B" },
+    { top:"#5E7092", mid:"#3F4F6E", bot:"#2B364E" }
+  ];
   function buildBabySVG(idx, uid){
     var c = BABY_COLORS[idx % BABY_COLORS.length];
     return ''
       + '<svg class="baby-svg" viewBox="0 0 100 100" aria-hidden="true">'
       + '  <defs>'
-      + '    <radialGradient id="baby-' + uid + '" cx="36%" cy="26%" r="72%">'
+      + '    <radialGradient id="baby-' + uid + '" cx="36%" cy="28%" r="72%">'
       + '      <stop offset="0%" stop-color="' + c.top + '"/>'
       + '      <stop offset="60%" stop-color="' + c.mid + '"/>'
       + '      <stop offset="100%" stop-color="' + c.bot + '"/>'
       + '    </radialGradient>'
       + '  </defs>'
-      + '  <ellipse cx="50" cy="91" rx="28" ry="6" fill="#5D4478" opacity="0.16"/>'
+      + '  <ellipse cx="50" cy="91" rx="26" ry="5.5" fill="#1A1714" opacity="0.12"/>'
       + '  <g class="baby-body-anim">'
-      + '    <circle cx="50" cy="17" r="5.5" fill="' + c.top + '" stroke="' + c.bot + '" stroke-width="2.5"/>'
-      + '    <path d="M50 22 C72 22 84 42 86 64 C87 80 73 88 50 88 C27 88 13 80 14 64 C16 42 28 22 50 22 Z" fill="url(#baby-' + uid + ')"/>'
-      + '    <ellipse cx="37" cy="36" rx="10" ry="4.5" transform="rotate(-22 37 36)" fill="#FFFFFF" opacity="0.38"/>'
-      + '    <ellipse cx="28" cy="61" rx="6" ry="3.5" fill="#FF6B9D" opacity="0.45"/>'
-      + '    <ellipse cx="72" cy="61" rx="6" ry="3.5" fill="#FF6B9D" opacity="0.45"/>'
-      + '    <ellipse cx="37" cy="53" rx="6.5" ry="7.5" fill="#231B33"/>'
-      + '    <ellipse cx="63" cy="53" rx="6.5" ry="7.5" fill="#231B33"/>'
-      + '    <circle cx="35" cy="50" r="2.6" fill="#FFFFFF"/>'
-      + '    <circle cx="61" cy="50" r="2.6" fill="#FFFFFF"/>'
-      + '    <path d="M44 63 Q50 69 56 63" fill="none" stroke="#231B33" stroke-width="2.8" stroke-linecap="round"/>'
+      + '    <rect x="20" y="24" width="60" height="62" rx="28" fill="url(#baby-' + uid + ')"/>'
+      + '    <ellipse cx="38" cy="54" rx="5.5" ry="6.5" fill="#1A1714"/>'
+      + '    <ellipse cx="62" cy="54" rx="5.5" ry="6.5" fill="#1A1714"/>'
+      + '    <circle cx="36.5" cy="51.5" r="2" fill="#FFFDF9"/>'
+      + '    <circle cx="60.5" cy="51.5" r="2" fill="#FFFDF9"/>'
+      + '    <path d="M44 65 Q50 70 56 65" fill="none" stroke="#1A1714" stroke-width="2.5" stroke-linecap="round"/>'
       + '  </g>'
       + '</svg>';
   }
 
-  /* Center floating prop between them based on relationship stage */
   function betweenPropSVG(stage){
     if (stage === "Engaged") {
-      return '<svg width="56" height="56" viewBox="0 0 60 60" fill="none">'
-        + '<circle cx="30" cy="36" r="14" stroke="#FBBF24" stroke-width="5.5"/>'
-        + '<polygon points="30,6 40,18 30,26 20,18" fill="#7DD3FC" stroke="#FFFFFF" stroke-width="2"/>'
-        + '<circle cx="14" cy="14" r="3" fill="#FFD166"/>'
-        + '<circle cx="46" cy="16" r="2.5" fill="#FF8BB7"/>'
+      return '<svg width="52" height="52" viewBox="0 0 60 60" fill="none">'
+        + '<circle cx="30" cy="36" r="13" stroke="#D48A29" stroke-width="5"/>'
+        + '<polygon points="30,8 39,19 30,27 21,19" fill="#FFFDF9" stroke="#D48A29" stroke-width="2"/>'
         + '</svg>';
     }
     if (stage === "Married" || stage === "Building a Family") {
-      return '<svg width="64" height="54" viewBox="0 0 68 56" fill="none">'
-        + '<path d="M34 49 C34 49 14 36 14 23 C14 16 19.5 11 26 11 C29.8 11 32.5 13 34 15.6 C35.5 13 38.2 11 42 11 C48.5 11 54 16 54 23 C54 36 34 49 34 49 Z" fill="#FF6FA3"/>'
-        + '<circle cx="24" cy="32" r="9" stroke="#FBBF24" stroke-width="3.6" fill="none"/>'
-        + '<circle cx="44" cy="32" r="9" stroke="#F59E0B" stroke-width="3.6" fill="none"/>'
-        + '<circle cx="10" cy="14" r="3" fill="#FFD166"/>'
-        + '<circle cx="58" cy="14" r="3" fill="#C4B5FD"/>'
+      return '<svg width="64" height="48" viewBox="0 0 72 52" fill="none">'
+        + '<circle cx="26" cy="28" r="14" stroke="#D48A29" stroke-width="5"/>'
+        + '<circle cx="46" cy="28" r="14" stroke="#E04F3E" stroke-width="5"/>'
         + '</svg>';
     }
-    return '<svg width="46" height="46" viewBox="0 0 50 50" fill="none">'
-      + '<path d="M25 41 C25 41 9 30 9 19 C9 13 13.8 8.5 19.5 8.5 C22.5 8.5 24.3 10.2 25 12 C25.7 10.2 27.5 8.5 30.5 8.5 C36.2 8.5 41 13 41 19 C41 30 25 41 25 41 Z" fill="#FF6FA3" opacity="0.92"/>'
-      + '<path d="M17 15 C15 16.5 14 19 15 21" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>'
+    return '<svg width="36" height="36" viewBox="0 0 40 40" fill="none">'
+      + '<path d="M20 34 C19 33 6 24 6 14.5 C6 9.5 10 6 14.5 6 C17.3 6 19.2 7.5 20 9.4 C20.8 7.5 22.7 6 25.5 6 C30 6 34 9.5 34 14.5 C34 24 21 33 20 34 Z" fill="#E04F3E"/>'
       + '</svg>';
   }
 
-  /* Burst cute hearts & sparkles around an element */
   function spawnHearts(el, count){
     var fx = document.getElementById("fx-layer");
     var rect = el ? el.getBoundingClientRect() : { left: window.innerWidth/2, top: window.innerHeight/2, width: 0, height: 0 };
     var cx = rect.left + rect.width / 2;
     var cy = rect.top + rect.height * 0.35;
     var icons = ["♥", "✨", "♥", "★", "♥"];
-    var colors = ["#FF5E99", "#F59E0B", "#A855F7", "#10B981", "#FF85B3"];
+    var colors = ["#FF5E99", "#F59E0B", "#1E9E63", "#10B981", "#FF85B3"];
     for (var i = 0; i < (count || 8); i++) {
       var p = document.createElement("div");
       p.className = "fx-particle";
@@ -1659,22 +1754,22 @@ html,body{
     if (coupleKey !== lastCoupleKey) {
       lastCoupleKey = coupleKey;
       document.getElementById("char-agent").innerHTML = buildCharacterSVG({
-        uid: "main-a", role: "agent", mood: mood,
+        uid: "main-a", role: "agent", agent: s.agent, mood: mood,
         topC: pal.aTop, midC: pal.aMid, botC: pal.aBot, glowC: pal.aGlow
       });
       document.getElementById("char-partner").innerHTML = buildCharacterSVG({
-        uid: "main-p", role: "partner", mood: mood,
+        uid: "main-p", role: "partner", agent: s.agent, mood: mood,
         topC: pal.pTop, midC: pal.pMid, botC: pal.pBot, glowC: pal.pGlow
       });
       document.getElementById("between-prop").innerHTML = betweenPropSVG(stage);
 
       /* Populate intro actors with the exact same cute characters */
       document.getElementById("intro-char-agent").innerHTML = buildCharacterSVG({
-        uid: "intro-a", role: "agent", mood: "happy",
+        uid: "intro-a", role: "agent", agent: s.agent, mood: "happy",
         topC: pal.aTop, midC: pal.aMid, botC: pal.aBot, glowC: pal.aGlow
       });
       document.getElementById("intro-char-partner").innerHTML = buildCharacterSVG({
-        uid: "intro-p", role: "partner", mood: "ecstatic",
+        uid: "intro-p", role: "partner", agent: s.agent, mood: "ecstatic",
         topC: pal.pTop, midC: pal.pMid, botC: pal.pBot, glowC: pal.pGlow
       });
       document.getElementById("intro-agent-name").textContent = agentName;
@@ -1777,7 +1872,7 @@ html,body{
       sparkHtml = '<div class="mini-spark">'
         + '<div class="mini-spark-title"><span>Tokens per turn (last ' + series.length + ' hook turns)</span><span>' + esc(tokText) + '</span></div>'
         + '<svg viewBox="0 0 560 84" width="100%" height="84">'
-        + '<polyline fill="none" stroke="#A855F7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/>'
+        + '<polyline fill="none" stroke="#1E9E63" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/>'
         + '</svg></div>';
     }
     function momentLabel(ev){
@@ -2256,8 +2351,8 @@ html,body{
     var grid = document.getElementById("swarm-grid");
     grid.innerHTML = couples.map(function(c, idx){
       var pal = paletteFor(c.agent);
-      var aSvg = buildCharacterSVG({ uid: "swa" + idx, role: "agent", mood: c.mood || "happy", topC: pal.aTop, midC: pal.aMid, botC: pal.aBot, glowC: pal.aGlow });
-      var pSvg = buildCharacterSVG({ uid: "swp" + idx, role: "partner", mood: c.mood || "happy", topC: pal.pTop, midC: pal.pMid, botC: pal.pBot, glowC: pal.pGlow });
+      var aSvg = buildCharacterSVG({ uid: "swa" + idx, role: "agent", agent: c.agent, mood: c.mood || "happy", topC: pal.aTop, midC: pal.aMid, botC: pal.aBot, glowC: pal.aGlow });
+      var pSvg = buildCharacterSVG({ uid: "swp" + idx, role: "partner", agent: c.agent, mood: c.mood || "happy", topC: pal.pTop, midC: pal.pMid, botC: pal.pBot, glowC: pal.pGlow });
       var tokChip = c.token_delta_pct != null
         ? '<span class="swarm-chip good">' + (c.token_delta_pct > 0 ? '+' : '') + Math.round(c.token_delta_pct) + '% tok</span>'
         : '';
