@@ -25,8 +25,10 @@ DEFAULT_PORT = 4242
 
 
 class _Args(object):
-    def __init__(self, d):
+    def __init__(self, d, agent=None):
         self.dir = d
+        self.swarm_agent = agent
+        self.sub_agent = None
 
 
 def resolve_dir(d=None):
@@ -57,9 +59,9 @@ def _read_rules(path):
     return rules
 
 
-def collect(project_dir=None):
+def collect(project_dir=None, agent=None, initial_view="couple"):
     base = resolve_dir(project_dir)
-    args = _Args(base)
+    args = _Args(base, agent=agent)
     state = None
     sp = partner.state_path(args)
     if os.path.exists(sp):
@@ -69,9 +71,11 @@ def collect(project_dir=None):
         except Exception:
             state = None
     if state is None:
-        state = {"agent": "claude", "partner": "Claudia", "xp": 0, "stage": "First Date", "mood": "happy",
-                 "streak": 0, "tasks": 0, "wins": 0, "mistakes": 0, "events_seen": [], "history": [],
-                 "metrics": [], "family": [], "helpers": [], "vows": [], "missing": True}
+        fallback_agent = agent or "claude"
+        state = {"agent": fallback_agent, "partner": partner.partner_for(fallback_agent), "xp": 0,
+                 "stage": "First Date", "mood": "happy", "streak": 0, "tasks": 0, "wins": 0,
+                 "mistakes": 0, "events_seen": [], "history": [], "metrics": [], "family": [],
+                 "helpers": [], "vows": [], "missing": True}
     metrics = partner.compute_metrics(state)
     series = []
     hooks = [m for m in state.get("metrics", []) if m.get("source") == "hook" and m.get("tokens_turn")]
@@ -94,9 +98,11 @@ def collect(project_dir=None):
                                      "turns_scored": s.get("turns_scored"), "last_turn": s.get("last_turn")})
                 except Exception:
                     pass
+    swarm = partner.collect_swarm(base)
     return {"state": state, "metrics": metrics, "token_series": series, "lessons": lessons[-20:],
             "archived_lessons": archived, "sessions": sessions[-5:], "state_path": sp,
-            "stages": [{"xp": t, "name": n} for t, n in partner.STAGES]}
+            "stages": [{"xp": t, "name": n} for t, n in partner.STAGES],
+            "swarm": swarm, "initial_view": initial_view}
 
 
 def render_html(payload):
@@ -106,6 +112,8 @@ def render_html(payload):
 
 class Handler(BaseHTTPRequestHandler):
     project_dir = None
+    agent_name = None
+    initial_view = "couple"
 
     def _send(self, code, body, ctype):
         raw = body.encode("utf-8")
@@ -121,23 +129,28 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             self._send(200, render_html(None), "text/html; charset=utf-8")
         elif path == "/api/state":
-            self._send(200, json.dumps(collect(self.project_dir), ensure_ascii=False), "application/json; charset=utf-8")
+            payload = collect(self.project_dir, agent=self.agent_name, initial_view=self.initial_view)
+            self._send(200, json.dumps(payload, ensure_ascii=False), "application/json; charset=utf-8")
         elif path == "/healthz":
-            self._send(200, "ok", "text/plain; charset=utf-8")
+            self._send(200, "ok", "text/plain")
         else:
-            self._send(404, "not found", "text/plain; charset=utf-8")
+            self._send(404, "not found", "text/plain")
 
     def log_message(self, fmt, *args):
-        pass
+        return  # quiet
 
 
-def make_server(project_dir=None, port=DEFAULT_PORT):
-    handler = type("AGHandler", (Handler,), {"project_dir": project_dir})
+def make_server(project_dir=None, port=DEFAULT_PORT, agent=None, initial_view="couple"):
+    handler = type("AGHandler", (Handler,), {
+        "project_dir": project_dir,
+        "agent_name": agent,
+        "initial_view": initial_view,
+    })
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
 
 
-def export(path, project_dir=None):
-    html = render_html(collect(project_dir))
+def export(path, project_dir=None, agent=None, initial_view="couple"):
+    html = render_html(collect(project_dir, agent=agent, initial_view=initial_view))
     path = os.path.abspath(os.path.expanduser(path))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
@@ -145,15 +158,16 @@ def export(path, project_dir=None):
     return path
 
 
-def serve(project_dir=None, port=DEFAULT_PORT, open_browser=True):
+def serve(project_dir=None, port=DEFAULT_PORT, open_browser=True, agent=None, initial_view="couple"):
     try:
-        httpd = make_server(project_dir, port)
+        httpd = make_server(project_dir, port, agent=agent, initial_view=initial_view)
     except OSError as exc:
         print("Could not bind 127.0.0.1:{0} ({1}). Try --port <other>.".format(port, exc))
         return 1
-    url = "http://127.0.0.1:{0}/".format(httpd.server_address[1])
+    suffix = "?view=swarm" if initial_view == "swarm" else ""
+    url = "http://127.0.0.1:{0}/{1}".format(httpd.server_address[1], suffix)
     print("agent-girlfriend companion: " + url + "  (Ctrl+C to stop)")
-    print("Reading state from: " + partner.state_path(_Args(resolve_dir(project_dir))))
+    print("Reading state from: " + partner.state_path(_Args(resolve_dir(project_dir), agent=agent)))
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
@@ -168,14 +182,17 @@ def serve(project_dir=None, port=DEFAULT_PORT, open_browser=True):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="dashboard.py", description="agent-girlfriend visual companion")
     ap.add_argument("--dir", help="project directory holding .agent-girlfriend/")
+    ap.add_argument("--agent", help="per-agent swarm state name")
+    ap.add_argument("--swarm", action="store_true", help="open directly in Swarm Neighborhood view")
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--no-open", action="store_true", help="do not open a browser")
     ap.add_argument("--export", metavar="PATH", help="write a standalone HTML snapshot and exit")
     a = ap.parse_args(argv)
+    view = "swarm" if a.swarm else "couple"
     if a.export:
-        print("Exported dashboard snapshot: " + export(a.export, a.dir))
+        print("Exported dashboard snapshot: " + export(a.export, a.dir, agent=a.agent, initial_view=view))
         return 0
-    return serve(a.dir, a.port, not a.no_open)
+    return serve(a.dir, a.port, not a.no_open, agent=a.agent, initial_view=view)
 
 
 TEMPLATE = r'''<!doctype html>
@@ -184,9 +201,7 @@ TEMPLATE = r'''<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>agent-girlfriend</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<!-- Zero external network requests: works offline & inside AI Artifacts/Pages/Canvas -->
 <style>
 :root{
   --wall-top:#EFE8FA;
@@ -206,7 +221,7 @@ TEMPLATE = r'''<!doctype html>
   --violet:#8B5CF6;
   --mint:#16B981;
   --amber:#F59E0B;
-  --font:'Nunito', -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Segoe UI", sans-serif;
+  --font:"SF Pro Rounded", ui-rounded, "Nunito", "Quicksand", "Hiragino Maru Gothic ProN", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 html,body{
@@ -253,8 +268,8 @@ html,body{
 /* TOP HUD - ultra-clean 3 floating pills */
 .top-hud{
   position:relative;z-index:10;
-  display:flex;align-items:center;justify-content:center;gap:14px;
-  padding:22px 24px 8px;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:16px 16px 6px;
   flex-wrap:wrap;
 }
 .hud-pill{
@@ -262,7 +277,7 @@ html,body{
   background:var(--pill-bg);
   border:2px solid var(--pill-border);
   border-radius:999px;
-  padding:9px 18px;
+  padding:7px 14px;
   box-shadow:var(--shadow-soft);
   backdrop-filter:blur(12px);
   -webkit-backdrop-filter:blur(12px);
@@ -281,7 +296,7 @@ html,body{
 .pill-val{font-size:15px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:6px;}
 
 .xp-track{
-  display:inline-block;width:92px;height:9px;border-radius:999px;
+  display:inline-block;width:68px;height:9px;border-radius:999px;
   background:#EFE7F6;overflow:hidden;
   box-shadow:inset 0 2px 3px rgba(72,49,108,0.10);
 }
@@ -686,8 +701,8 @@ html,body{
   background:#FFFFFF;border-right:2.5px solid #F2E8FA;border-bottom:2.5px solid #F2E8FA;
   transform:translateX(-50%) rotate(45deg);
 }
-.intro-overlay.b3 .intro-bubble.right-b{opacity:1;transform:translateX(-50%) scale(1);transition-delay:0.05s;}
-.intro-overlay.b3 .intro-bubble.left-b{opacity:1;transform:translateX(-50%) scale(1);transition-delay:0.45s;}
+.intro-overlay.b3 .intro-bubble.right-b{opacity:1;left:64%;transform:translateX(-50%) scale(1);transition-delay:0.05s;}
+.intro-overlay.b3 .intro-bubble.left-b{opacity:1;left:36%;transform:translateX(-50%) scale(1);transition-delay:0.45s;}
 
 .intro-center-burst{
   position:absolute;left:50%;top:36%;transform:translate(-50%,-50%) scale(0.4);
@@ -728,6 +743,82 @@ html,body{
   .dock-btn{padding:11px 15px;font-size:13.5px;}
   .stat-grid{grid-template-columns:1fr 1fr;}
   .intro-bubble{white-space:normal;max-width:170px;text-align:center;font-size:13px;}
+}
+
+/* View switcher pill (Couple / Swarm) */
+.view-switch{
+  display:inline-flex;align-items:center;gap:4px;
+  background:var(--pill-bg);border:2px solid var(--pill-border);
+  border-radius:999px;padding:4px;box-shadow:var(--shadow-soft);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.view-tab{
+  border:none;background:transparent;cursor:pointer;font-family:var(--font);
+  font-size:12.5px;font-weight:900;color:var(--ink-soft);
+  padding:6px 13px;border-radius:999px;transition:all 0.2s ease;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.view-tab.active{
+  background:linear-gradient(135deg,#FF74A8,#9B6BFF);color:#fff;
+  box-shadow:0 4px 12px rgba(155,107,255,0.28);
+}
+.view-count{
+  font-size:11px;font-weight:900;padding:1px 6px;border-radius:999px;
+  background:rgba(255,255,255,0.28);
+}
+.view-tab:not(.active) .view-count{background:#EFE7F6;color:var(--ink-soft);}
+
+/* SWARM NEIGHBORHOOD VIEW */
+.swarm-area{
+  position:relative;z-index:6;flex:1;min-height:0;
+  display:none;flex-direction:column;align-items:center;
+  padding:10px 24px 18px;overflow-y:auto;
+}
+.swarm-area.active{display:flex;}
+.swarm-banner{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;
+  background:var(--pill-bg);border:2px solid var(--pill-border);
+  border-radius:22px;padding:10px 20px;margin-bottom:18px;
+  box-shadow:var(--shadow-soft);font-size:13.5px;font-weight:800;color:var(--ink-soft);
+}
+.swarm-banner strong{color:var(--ink);font-weight:900;}
+.swarm-grid{
+  width:min(1080px, 100%);
+  display:grid;grid-template-columns:repeat(auto-fit, minmax(175px, 1fr));
+  gap:16px;align-content:start;
+}
+.swarm-card{
+  min-width:0;
+  background:rgba(255,255,255,0.9);border:2.5px solid rgba(255,255,255,0.98);
+  border-radius:28px;padding:16px 14px 14px;cursor:pointer;
+  box-shadow:var(--shadow-soft);
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  transition:transform 0.22s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.22s ease;
+}
+.swarm-card:hover{transform:translateY(-4px) scale(1.015);box-shadow:0 16px 34px rgba(72,49,108,0.16);}
+.swarm-duo{
+  display:flex;align-items:flex-end;justify-content:center;gap:2px;
+  height:92px;position:relative;
+}
+.swarm-duo .char-svg{width:80px;height:auto;animation:idleBob 3.2s ease-in-out infinite;}
+.swarm-duo .char-svg:last-child{animation-delay:-1.4s;}
+.swarm-names{font-size:15px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:5px;}
+.swarm-names .hrt{color:var(--pink);}
+.swarm-meta{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:6px;
+  font-size:11.5px;font-weight:800;color:var(--ink-soft);
+}
+.swarm-chip{
+  background:#F4EEFA;border-radius:999px;padding:3px 9px;
+}
+.swarm-chip.good{background:#E6FBF3;color:#065F46;}
+.swarm-helpers{
+  margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;
+}
+.swarm-helper-pill{
+  background:#FFF;border:2px solid #F0E6FA;border-radius:999px;
+  padding:5px 12px;font-size:12px;font-weight:800;color:var(--ink-soft);
+  box-shadow:0 4px 10px rgba(72,49,108,0.06);
 }
 </style>
 </head>
@@ -876,10 +967,25 @@ html,body{
         </span>
       </div>
     </div>
+
+    <div class="view-switch" id="view-switch" role="tablist" aria-label="Companion View">
+      <button class="view-tab active" id="tab-couple" type="button" role="tab" aria-selected="true">Couple</button>
+      <button class="view-tab" id="tab-swarm" type="button" role="tab" aria-selected="false">
+        <span>Swarm</span>
+        <span class="view-count" id="swarm-count">1</span>
+      </button>
+    </div>
   </header>
 
+  <!-- SWARM NEIGHBORHOOD VIEW -->
+  <section class="swarm-area" id="swarm-area" aria-label="Swarm Neighborhood">
+    <div class="swarm-banner" id="swarm-banner"></div>
+    <div class="swarm-grid" id="swarm-grid"></div>
+    <div class="swarm-helpers" id="swarm-helpers"></div>
+  </section>
+
   <!-- CENTER STAGE: The two adorable muñequitos + speech bubble + mini helpers -->
-  <main class="stage-area">
+  <main class="stage-area" id="couple-stage">
     <div class="speech-wrap">
       <div class="speech-bubble" id="speech-bubble">Ready to build something great together!</div>
     </div>
@@ -1012,6 +1118,7 @@ html,body{
   } catch (e) { embedded = null; }
 
   var PALETTES = {
+    codex:  { aTop:"#6EE7B7", aMid:"#10B981", aBot:"#047857", aGlow:"#D1FAE5", pTop:"#FDBA74", pMid:"#F97316", pBot:"#C2410C", pGlow:"#FFEDD5" },
     claude:  { aTop:"#FF9F7A", aMid:"#E57A5C", aBot:"#C4583B", aGlow:"#FFD4C2", pTop:"#D896FF", pMid:"#B06BF5", pBot:"#863FD1", pGlow:"#F2D9FF" },
     grok:    { aTop:"#78A6FF", aMid:"#4478F2", aBot:"#2953BD", aGlow:"#C6DCFF", pTop:"#FFD06B", pMid:"#F5A524", pBot:"#D47B06", pGlow:"#FFEBB8" },
     cursor:  { aTop:"#6EE7F5", aMid:"#0FB5C9", aBot:"#098499", aGlow:"#C7F7FC", pTop:"#FF9BB0", pMid:"#FB6F8C", pBot:"#D64566", pGlow:"#FFD6DF" },
@@ -1473,6 +1580,7 @@ html,body{
       + '</div>'
       + sparkHtml
       + (recentEvents ? '<div style="font-size:12px;font-weight:900;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.06em;margin-top:4px">Recent Moments</div>' + recentEvents : '');
+    renderSwarm(data);
   }
 
   /* Interactive handlers */
@@ -1536,14 +1644,107 @@ html,body{
   document.getElementById("btn-enter-room").addEventListener("click", closeIntro);
   document.getElementById("btn-replay").addEventListener("click", function(){ playIntro(false); });
 
+  /* Swarm Neighborhood view switcher */
+  var activeView = "couple";
+  function setView(mode){
+    activeView = mode === "swarm" ? "swarm" : "couple";
+    var isSwarm = activeView === "swarm";
+    document.getElementById("swarm-area").classList.toggle("active", isSwarm);
+    document.getElementById("couple-stage").style.display = isSwarm ? "none" : "";
+    document.getElementById("tab-couple").classList.toggle("active", !isSwarm);
+    document.getElementById("tab-swarm").classList.toggle("active", isSwarm);
+    document.getElementById("tab-couple").setAttribute("aria-selected", String(!isSwarm));
+    document.getElementById("tab-swarm").setAttribute("aria-selected", String(isSwarm));
+  }
+  document.getElementById("tab-couple").addEventListener("click", function(){ setView("couple"); });
+  document.getElementById("tab-swarm").addEventListener("click", function(){ setView("swarm"); });
+
+  function renderSwarm(data){
+    var sw = data.swarm || { couples: [], summary: {} };
+    var couples = sw.couples || [];
+    var s = data.state || {};
+    if (!couples.length && s.agent) {
+      var m = data.metrics || {};
+      couples = [{
+        slug: String(s.agent).toLowerCase(),
+        agent: s.agent,
+        partner: s.partner || "Claudia",
+        stage: s.stage || "First Date",
+        xp: s.xp || 0,
+        mood: s.mood || "happy",
+        token_delta_pct: m.token_delta_vs_baseline_pct,
+        family_count: (s.family || []).length + (s.helpers || []).length
+      }];
+    }
+    document.getElementById("swarm-count").textContent = couples.length;
+    var sum = sw.summary || {};
+    var totXp = sum.total_xp != null ? sum.total_xp : couples.reduce(function(a,c){ return a + (c.xp||0); }, 0);
+    var avgTok = sum.avg_token_delta_pct != null
+      ? (sum.avg_token_delta_pct <= 0 ? Math.abs(Math.round(sum.avg_token_delta_pct)) + "% avg tokens saved" : "+" + Math.round(sum.avg_token_delta_pct) + "% tokens")
+      : "ready for telemetry";
+    document.getElementById("swarm-banner").innerHTML = ''
+      + '<span><strong>' + couples.length + '</strong> active couple' + (couples.length === 1 ? '' : 's') + '</span>'
+      + '<span>&middot;</span>'
+      + '<span><strong>' + Number(totXp).toLocaleString() + '</strong> combined XP</span>'
+      + '<span>&middot;</span>'
+      + '<span><strong>' + esc(avgTok) + '</strong></span>';
+
+    var grid = document.getElementById("swarm-grid");
+    grid.innerHTML = couples.map(function(c, idx){
+      var pal = paletteFor(c.agent);
+      var aSvg = buildCharacterSVG({ uid: "swa" + idx, role: "agent", mood: c.mood || "happy", topC: pal.aTop, midC: pal.aMid, botC: pal.aBot, glowC: pal.aGlow });
+      var pSvg = buildCharacterSVG({ uid: "swp" + idx, role: "partner", mood: c.mood || "happy", topC: pal.pTop, midC: pal.pMid, botC: pal.pBot, glowC: pal.pGlow });
+      var tokChip = c.token_delta_pct != null
+        ? '<span class="swarm-chip good">' + (c.token_delta_pct > 0 ? '+' : '') + Math.round(c.token_delta_pct) + '% tok</span>'
+        : '';
+      return '<div class="swarm-card" data-idx="' + idx + '">'
+        + '<div class="swarm-duo">' + aSvg + pSvg + '</div>'
+        + '<div class="swarm-names">' + esc(cap(c.agent)) + ' <span class="hrt">&#9829;</span> ' + esc(c.partner) + '</div>'
+        + '<div class="swarm-meta">'
+        + '  <span class="swarm-chip">' + esc(c.stage) + '</span>'
+        + '  <span class="swarm-chip">' + Number(c.xp || 0).toLocaleString() + ' XP</span>'
+        + '  <span class="swarm-chip">' + esc(cap(c.mood || "happy")) + '</span>'
+        + tokChip
+        + '</div>'
+        + '</div>';
+    }).join("");
+
+    grid.querySelectorAll(".swarm-card").forEach(function(card){
+      card.addEventListener("click", function(){
+        var c = couples[Number(card.dataset.idx)];
+        if (!c || !currentData) return;
+        var cloned = JSON.parse(JSON.stringify(currentData));
+        cloned.state = Object.assign({}, cloned.state, {
+          agent: c.agent, partner: c.partner, stage: c.stage, xp: c.xp, mood: c.mood
+        });
+        if (c.token_delta_pct != null) {
+          cloned.metrics = Object.assign({}, cloned.metrics, { token_delta_vs_baseline_pct: c.token_delta_pct });
+        }
+        render(cloned);
+        setView("couple");
+      });
+    });
+
+    var helpers = sum.shared_helpers || [];
+    var hEl = document.getElementById("swarm-helpers");
+    if (helpers.length) {
+      hEl.innerHTML = '<span style="font-size:12px;font-weight:900;color:var(--ink-muted);text-transform:uppercase;letter-spacing:0.06em;">Shared Family Helpers:</span>'
+        + helpers.map(function(h){ return '<span class="swarm-helper-pill">&#10024; ' + esc(h.name || h.slug || "helper") + '</span>'; }).join("");
+    } else {
+      hEl.innerHTML = "";
+    }
+  }
+
   /* Boot: snapshot vs live server */
   var params = new URLSearchParams(window.location.search);
   var forceIntro = params.get("intro");
+  var forceView = params.get("view") || (window.location.hash === "#swarm" ? "swarm" : null);
 
   if (embedded) {
     document.getElementById("live-dot").classList.add("snap");
     document.getElementById("live-text").textContent = "Snapshot";
     render(embedded);
+    if (forceView === "swarm" || embedded.initial_view === "swarm") setView("swarm");
     if (forceIntro === "1") playIntro(false);
     else if (forceIntro === "hold") playIntro(true);
   } else {
@@ -1555,6 +1756,7 @@ html,body{
           render(d);
           if (first) {
             first = false;
+            if (forceView === "swarm" || d.initial_view === "swarm") setView("swarm");
             if (forceIntro === "hold") {
               playIntro(true);
             } else if (forceIntro !== "0" && (forceIntro === "1" || !sessionStorage.getItem("ag_intro_seen"))) {

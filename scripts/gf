@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# gf - 2-letter global CLI for agent-girlfriend (works across every AI & terminal)
+set -euo pipefail
+
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then
+  echo "gf: python3 not found in PATH" >&2
+  exit 1
+fi
+
+find_partner() {
+  local self_dir cand muse_home
+  if [ -n "${AGENT_GIRLFRIEND_SKILL_DIR:-}" ] && [ -f "${AGENT_GIRLFRIEND_SKILL_DIR}/scripts/partner.py" ]; then
+    echo "${AGENT_GIRLFRIEND_SKILL_DIR}/scripts/partner.py"
+    return 0
+  fi
+  self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [ -f "$self_dir/partner.py" ]; then
+    echo "$self_dir/partner.py"
+    return 0
+  fi
+  muse_home="${XDG_CONFIG_HOME:-$HOME/.config}/muse"
+  for cand in \
+    "$HOME/.agents/skills/agent-girlfriend/scripts/partner.py" \
+    "$HOME/.claude/skills/agent-girlfriend/scripts/partner.py" \
+    "$HOME/.cursor/skills/agent-girlfriend/scripts/partner.py" \
+    "$HOME/.grok/skills/agent-girlfriend/scripts/partner.py" \
+    "$muse_home/skills/agent-girlfriend/scripts/partner.py" \
+    "$HOME/.gemini/skills/agent-girlfriend/scripts/partner.py" \
+    "$PWD/.agents/skills/agent-girlfriend/scripts/partner.py" \
+    "$PWD/.claude/skills/agent-girlfriend/scripts/partner.py" \
+    "$PWD/.cursor/skills/agent-girlfriend/scripts/partner.py" \
+    "$PWD/.grok/skills/agent-girlfriend/scripts/partner.py"; do
+    if [ -f "$cand" ]; then
+      echo "$cand"
+      return 0
+    fi
+  done
+  return 1
+}
+
+PARTNER_PY="$(find_partner || true)"
+if [ -z "$PARTNER_PY" ]; then
+  echo "gf: agent-girlfriend not found. Reinstall with:" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash" >&2
+  exit 1
+fi
+
+show_help() {
+  cat <<'HELP'
+gf - agent-girlfriend 2-letter CLI (Grok · Codex · Muse · Cursor · Gemini · Claude)
+  gf                      Open the Pou-style companion room in your browser
+  gf watch [--once]       Live mini-Pou terminal panel (great in tmux / split panes)
+  gf prompt               1-line status string for zsh/bash RPROMPT, tmux, or Starship
+  gf swarm [--json]       Open Swarm Neighborhood view (--json / --text for terminal)
+  gf artifact [--swarm]   Output self-contained HTML widget for Grok Bot / Muse / Claude / ChatGPT
+  gf intro                Replay the "How They Met" terminal scene
+  gf status | metrics     Show relationship state or verified hook telemetry
+  gf log [flags]          Log a win (alias for partner.py win --verified --efficient ...)
+  gf lesson TEXT          Record a permanent lesson (+6 XP)
+  gf spawn-helper NAME    Create a reusable Family Helper micro-skill
+HELP
+}
+
+if [ $# -eq 0 ]; then
+  exec "$PY" "$PARTNER_PY" dashboard
+fi
+
+cmd="$1"
+shift
+
+case "$cmd" in
+  help|-h|--help)
+    show_help
+    exit 0
+    ;;
+  log)
+    exec "$PY" "$PARTNER_PY" win "$@"
+    ;;
+  swarm)
+    for arg in "$@"; do
+      if [ "$arg" = "--json" ] || [ "$arg" = "--text" ]; then
+        exec "$PY" "$PARTNER_PY" swarm "$@"
+      fi
+    done
+    exec "$PY" "$PARTNER_PY" dashboard --swarm "$@"
+    ;;
+  *)
+    exec "$PY" "$PARTNER_PY" "$cmd" "$@"
+    ;;
+esac

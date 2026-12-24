@@ -515,5 +515,169 @@ class TestIntroAndDashboard(Base):
             httpd.server_close()
 
 
+
+
+class TestNativeStatuslineAndCLI(Base):
+    def test_statusline_modes_and_resilience(self):
+        sl = os.path.join(SCRIPTS, "statusline.py")
+        self.partner("init", "--agent", "claude")
+        self.partner("win", "--first-shot", "--verified", "--efficient")
+        # Plain mode without stdin
+        r = subprocess.run([sys.executable, sl, "--dir", self.proj, "--plain"],
+                           input="", capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("Claudia", r.stdout)
+        self.assertNotIn("\x1b[", r.stdout)
+        self.assertEqual(len(r.stdout.strip().splitlines()), 1)
+        # With Claude Code style stdin JSON
+        payload = json.dumps({"workspace": {"current_dir": self.proj}, "model": {"display_name": "Claude"},
+                              "context_window": {"used_percentage": 42.3}})
+        r2 = subprocess.run([sys.executable, sl], input=payload, capture_output=True, text=True, env=self.env)
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("Claudia", r2.stdout)
+        self.assertIn("42% ctx", r2.stdout)
+        # Garbage stdin must still exit 0 and print 1 line
+        r3 = subprocess.run([sys.executable, sl, "--plain"], input="{not valid json!!!",
+                            capture_output=True, text=True, env=self.env)
+        self.assertEqual(r3.returncode, 0)
+        self.assertEqual(len(r3.stdout.strip().splitlines()), 1)
+
+    def test_hooks_config_statusline_preserve_and_uninstall(self):
+        hc = os.path.join(SCRIPTS, "hooks_config.py")
+        cfg_path = os.path.join(self.home, ".claude", "settings.json")
+        cmd = "python3 /x/agent-girlfriend/scripts/hook.py claude"
+        sl_cmd = "python3 /x/agent-girlfriend/scripts/statusline.py"
+        # Fresh install sets statusLine
+        r = subprocess.run([sys.executable, hc, "install", "--agent", "claude", "--file", cfg_path,
+                            "--command", cmd, "--statusline-command", sl_cmd],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(cfg_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual(data["statusLine"]["command"], sl_cmd)
+        # Idempotent second install
+        r2 = subprocess.run([sys.executable, hc, "install", "--agent", "claude", "--file", cfg_path,
+                             "--command", cmd, "--statusline-command", sl_cmd],
+                            capture_output=True, text=True, env=self.env)
+        self.assertEqual(r2.returncode, 0)
+        self.assertIn("already ok", r2.stdout)
+        # Clean uninstall removes our statusLine
+        r3 = subprocess.run([sys.executable, hc, "uninstall", "--agent", "claude", "--file", cfg_path],
+                            capture_output=True, text=True, env=self.env)
+        self.assertEqual(r3.returncode, 0)
+        with open(cfg_path, encoding="utf-8") as fh:
+            data_after = json.load(fh)
+        self.assertNotIn("statusLine", data_after)
+        # Pre-existing custom user statusLine is preserved on install AND uninstall
+        custom_sl = {"type": "command", "command": "my-custom-statusline --fancy"}
+        with open(cfg_path, "w", encoding="utf-8") as fh:
+            json.dump({"statusLine": custom_sl}, fh)
+        r4 = subprocess.run([sys.executable, hc, "install", "--agent", "claude", "--file", cfg_path,
+                             "--command", cmd, "--statusline-command", sl_cmd],
+                            capture_output=True, text=True, env=self.env)
+        self.assertEqual(r4.returncode, 0)
+        self.assertIn("preserved existing custom statusLine", r4.stdout)
+        with open(cfg_path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["statusLine"], custom_sl)
+        subprocess.run([sys.executable, hc, "uninstall", "--agent", "claude", "--file", cfg_path],
+                       capture_output=True, text=True, env=self.env)
+        with open(cfg_path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["statusLine"], custom_sl)
+
+    def test_prompt_watch_and_gf_wrapper(self):
+        self.partner("init", "--agent", "grok")
+        self.partner("win", "--first-shot", "--verified", "--efficient")
+        p_out = self.partner("prompt").stdout.strip()
+        self.assertIn("Gloria", p_out)
+        self.assertNotIn("\x1b[", p_out)
+        w_out = self.partner("watch", "--once").stdout
+        self.assertIn("Gloria", w_out)
+        self.assertIn("XP", w_out)
+        # Test scripts/gf wrapper routing
+        gf = os.path.join(SCRIPTS, "gf")
+        env_gf = dict(self.env, AGENT_GIRLFRIEND_DIR=self.proj)
+        rh = subprocess.run([gf, "help"], capture_output=True, text=True, env=env_gf)
+        self.assertEqual(rh.returncode, 0, rh.stderr)
+        self.assertIn("gf watch", rh.stdout)
+        rs = subprocess.run([gf, "status"], capture_output=True, text=True, env=env_gf)
+        self.assertEqual(rs.returncode, 0, rs.stderr)
+        self.assertIn("Gloria", rs.stdout)
+        rp = subprocess.run([gf, "prompt"], capture_output=True, text=True, env=env_gf)
+        self.assertEqual(rp.returncode, 0, rp.stderr)
+        self.assertIn("Gloria", rp.stdout)
+        rw = subprocess.run([gf, "watch", "--once"], capture_output=True, text=True, env=env_gf)
+        self.assertEqual(rw.returncode, 0, rw.stderr)
+        self.assertIn("Gloria", rw.stdout)
+
+    def test_install_sh_installs_and_uninstalls_gf_and_gemini(self):
+        # Create mock AI dirs so auto-detect picks them up
+        for d in (".grok", ".codex", ".gemini", ".claude"):
+            os.makedirs(os.path.join(self.home, d), exist_ok=True)
+        r = subprocess.run(["bash", INSTALL], capture_output=True, text=True, env=self.env, cwd=self.proj)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        gf_bin = os.path.join(self.home, ".local", "bin", "gf")
+        self.assertTrue(os.path.exists(gf_bin))
+        self.assertTrue(os.access(gf_bin, os.X_OK))
+        self.assertTrue(os.path.exists(os.path.join(self.home, ".gemini", "skills", "agent-girlfriend", "SKILL.md")))
+        # Installed gf works cleanly
+        r_help = subprocess.run([gf_bin, "help"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r_help.returncode, 0, r_help.stderr)
+        self.assertIn("gf artifact", r_help.stdout)
+        # Uninstall removes gf cleanly
+        ru = subprocess.run(["bash", INSTALL, "--uninstall"], capture_output=True, text=True, env=self.env, cwd=self.proj)
+        self.assertEqual(ru.returncode, 0, ru.stdout + ru.stderr)
+        self.assertFalse(os.path.exists(gf_bin))
+
+
+class TestSwarmAndArtifact(Base):
+    def test_atomic_per_agent_swarm_and_aggregation(self):
+        # Parallel per-agent init & wins across multiple AIs
+        for agent, expected_partner in [("grok", "Gloria"), ("codex", "Gina"), ("muse", "Musa")]:
+            r = self.partner("--agent", agent, "init")
+            self.assertIn(expected_partner, r.stdout)
+            self.assertTrue(os.path.exists(os.path.join(self.home, ".agent-girlfriend", "agents", agent + ".json")))
+        # Concurrent writes from threads must not corrupt state
+        errs = []
+        def worker(ag):
+            try:
+                for _ in range(3):
+                    self.partner("win", "--agent", ag, "--verified", "--efficient")
+            except Exception as e:
+                errs.append(e)
+        threads = [threading.Thread(target=worker, args=(a,)) for a in ("grok", "codex", "muse")]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errs, [])
+        # Swarm aggregation reports all 3 couples
+        sw = json.loads(self.partner("swarm", "--json").stdout)
+        self.assertEqual(sw["summary"]["total_couples"], 3)
+        partners = {c["partner"] for c in sw["couples"]}
+        self.assertEqual(partners, {"Gloria", "Gina", "Musa"})
+        self.assertGreater(sw["summary"]["total_xp"], 0)
+
+    def test_artifact_and_swarm_artifact_zero_network(self):
+        self.partner("--agent", "grok", "init")
+        self.partner("win", "--agent", "grok", "--first-shot", "--verified")
+        self.partner("--agent", "muse", "init")
+        out_html = os.path.join(self.tmp, "widget.html")
+        gf = os.path.join(SCRIPTS, "gf")
+        r = subprocess.run([gf, "artifact", "--swarm", "--out", out_html],
+                           capture_output=True, text=True, env=dict(self.env, AGENT_GIRLFRIEND_DIR=self.proj))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(out_html, encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("<!doctype html>", html.lower())
+        self.assertIn("Gloria", html)
+        self.assertIn("Musa", html)
+        self.assertIn('"initial_view": "swarm"', html)
+        self.assertNotIn("fonts.googleapis.com", html)
+        # Stdout artifact mode
+        r2 = self.partner("artifact", "--agent", "grok")
+        self.assertIn("Gloria", r2.stdout)
+        self.assertNotIn("fonts.googleapis.com", r2.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

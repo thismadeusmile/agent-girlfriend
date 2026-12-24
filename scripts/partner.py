@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import uuid
 
 VERSION = 2
 
@@ -108,16 +109,51 @@ def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def agent_slug(name):
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "agent").strip().lower()).strip("-")
+    return s or "agent"
+
+
+def agents_dir():
+    return os.path.join(helpers_root(), "agents")
+
+
+def agent_state_path(agent_name):
+    return os.path.join(agents_dir(), agent_slug(agent_name) + ".json")
+
+
+def effective_swarm_agent(args):
+    if args is None:
+        return os.environ.get("AGENT_GIRLFRIEND_AGENT") or None
+    sub = getattr(args, "sub_agent", None)
+    if sub:
+        return sub
+    top = getattr(args, "swarm_agent", None)
+    if top:
+        return top
+    if getattr(args, "swarm_slot", False) and getattr(args, "agent", None):
+        return getattr(args, "agent")
+    return os.environ.get("AGENT_GIRLFRIEND_AGENT") or None
+
+
 def state_dir(args):
+    if effective_swarm_agent(args):
+        return agents_dir()
     base = getattr(args, "dir", None) or os.environ.get("AGENT_GIRLFRIEND_DIR") or os.getcwd()
     return os.path.join(base, ".agent-girlfriend")
 
 
 def state_path(args):
+    sa = effective_swarm_agent(args)
+    if sa:
+        return agent_state_path(sa)
     return os.path.join(state_dir(args), "state.json")
 
 
 def lessons_path(args):
+    sa = effective_swarm_agent(args)
+    if sa:
+        return os.path.join(agents_dir(), agent_slug(sa) + "-lessons.md")
     return os.path.join(state_dir(args), "lessons.md")
 
 
@@ -141,21 +177,29 @@ def migrate(state):
 
 
 def archive_path(args):
+    sa = effective_swarm_agent(args)
+    if sa:
+        return os.path.join(agents_dir(), agent_slug(sa) + "-lessons-archive.md")
     return os.path.join(state_dir(args), "lessons-archive.md")
 
 
 def context_path(args):
+    sa = effective_swarm_agent(args)
+    if sa:
+        return os.path.join(agents_dir(), agent_slug(sa) + "-context.md")
     return os.path.join(state_dir(args), "context.md")
 
 
 def save(args, state):
-    os.makedirs(state_dir(args), exist_ok=True)
-    state["updated_at"] = now()
     path = state_path(args)
-    tmp = path + ".tmp"
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    state["updated_at"] = now()
+    tmp = "{0}.{1}.{2}.tmp".format(path, os.getpid(), uuid.uuid4().hex[:8])
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(state, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, path)
 
 
@@ -239,7 +283,7 @@ def cmd_init(args):
         state = load(args)
         print("Relationship already exists (not reset): " + footer(state) + " \u00b7 {0} XP".format(state["xp"]))
         return
-    agent = args.agent or "agent"
+    agent = args.agent or getattr(args, "swarm_agent", None) or os.environ.get("AGENT_GIRLFRIEND_AGENT") or "agent"
     partner = args.partner or partner_for(agent)
     ts = now()
     state = {
@@ -922,14 +966,310 @@ def sessions_dir():
     return os.path.join(helpers_root(), "sessions")
 
 
+def collect_swarm(project_dir=None):
+    """Aggregate all active agent couples (per-agent swarm files + default state.json)."""
+    couples = []
+    seen_paths = set()
+    seen_keys = set()
+    shared_helpers = []
+    seen_helpers = set()
+
+    def _add_file(fp, slug_hint=None):
+        rp = os.path.realpath(fp)
+        if rp in seen_paths or not os.path.exists(fp):
+            return
+        try:
+            with open(fp, "r", encoding="utf-8") as fh:
+                st = migrate(json.load(fh))
+        except Exception:
+            return
+        key = (str(st.get("agent") or "").strip().lower(), str(st.get("partner") or "").strip().lower())
+        if key in seen_keys:
+            return
+        seen_paths.add(rp)
+        seen_keys.add(key)
+        m = compute_metrics(st)
+        slug = slug_hint or agent_slug(st.get("agent") or "agent")
+        for h in st.get("family", []):
+            hs = h.get("slug") or h.get("name")
+            if hs and hs not in seen_helpers:
+                seen_helpers.add(hs)
+                shared_helpers.append(h)
+        for hname in st.get("helpers", []):
+            if hname and hname not in seen_helpers:
+                seen_helpers.add(hname)
+                shared_helpers.append({"name": hname, "slug": agent_slug(hname), "from_lesson": ""})
+        couples.append({
+            "slug": slug,
+            "agent": st.get("agent") or "agent",
+            "partner": st.get("partner") or partner_for(st.get("agent")),
+            "stage": st.get("stage") or "First Date",
+            "xp": int(st.get("xp") or 0),
+            "mood": st.get("mood") or "happy",
+            "streak": int(st.get("streak") or 0),
+            "tasks": int(st.get("tasks") or 0),
+            "wins": int(st.get("wins") or 0),
+            "mistakes": int(st.get("mistakes") or 0),
+            "token_delta_pct": m.get("token_delta_vs_baseline_pct"),
+            "hook_turns": m.get("hook_scored_turns", 0),
+            "family_count": len(st.get("family", [])) + len(st.get("helpers", [])),
+            "last_event": st.get("last_event"),
+            "updated_at": st.get("updated_at"),
+            "path": fp,
+        })
+
+    adir = agents_dir()
+    if os.path.isdir(adir):
+        for fn in sorted(os.listdir(adir)):
+            if fn.endswith(".json"):
+                _add_file(os.path.join(adir, fn), fn[:-5])
+
+    for base in (project_dir, os.environ.get("AGENT_GIRLFRIEND_DIR"), os.getcwd()):
+        if base:
+            _add_file(os.path.join(base, ".agent-girlfriend", "state.json"))
+    _add_file(os.path.join(helpers_root(), "state.json"))
+
+    deltas = [c["token_delta_pct"] for c in couples if c["token_delta_pct"] is not None]
+    summary = {
+        "total_couples": len(couples),
+        "total_xp": sum(c["xp"] for c in couples),
+        "total_tasks": sum(c["tasks"] for c in couples),
+        "total_wins": sum(c["wins"] for c in couples),
+        "avg_token_delta_pct": round(sum(deltas) / len(deltas), 1) if deltas else None,
+        "shared_helpers": shared_helpers,
+    }
+    return {"couples": couples, "summary": summary}
+
+
+def _load_or_default(args):
+    p = state_path(args)
+    if os.path.exists(p):
+        try:
+            with open(p, "r", encoding="utf-8") as fh:
+                return migrate(json.load(fh))
+        except Exception:
+            pass
+    home_p = os.path.join(helpers_root(), "state.json")
+    if os.path.exists(home_p):
+        try:
+            with open(home_p, "r", encoding="utf-8") as fh:
+                return migrate(json.load(fh))
+        except Exception:
+            pass
+    agent = effective_swarm_agent(args) or "claude"
+    return {
+        "agent": agent,
+        "partner": partner_for(agent),
+        "stage": "First Date",
+        "xp": 0,
+        "mood": "happy",
+        "streak": 0,
+        "tasks": 0,
+        "wins": 0,
+        "mistakes": 0,
+        "last_event": None,
+        "metrics": [],
+        "family": [],
+        "helpers": [],
+    }
+
+
+def cmd_prompt(args):
+    st = _load_or_default(args)
+    m = compute_metrics(st)
+    delta = m.get("token_delta_vs_baseline_pct")
+    parts = ["\u2665 " + st["partner"], st["stage"], st["mood"]]
+    if delta is not None:
+        sign = "+" if delta > 0 else ""
+        parts.append("{0}{1:.0f}%".format(sign, delta))
+    print(" \u00b7 ".join(parts))
+
+
+def _watch_faces(mood, blink):
+    if blink:
+        return (" -   - ", " -   - ")
+    if mood == "ecstatic":
+        return (" ^   ^ ", " \u2665   \u2665 ")
+    if mood == "annoyed":
+        return (" >   < ", " >   < ")
+    if mood == "distant":
+        return (" o   o ", " .   . ")
+    if mood == "heartbroken":
+        return (" ;   ; ", " T   T ")
+    if mood == "chill":
+        return (" -   - ", " ^   ^ ")
+    return (" o   o ", " ^   ^ ")
+
+
+def _watch_bubble(state):
+    mood = state.get("mood", "happy")
+    ev = state.get("last_event")
+    if ev:
+        return "{0}: \"{1}!\"".format(state["partner"], ev)
+    lines = {
+        "ecstatic": "Clean & verified! Date night soon?",
+        "happy": "Proud of you! Keep shipping clean.",
+        "chill": "Steady pace. Ready for the next win.",
+        "annoyed": "Let's verify before saying done, ok?",
+        "distant": "I'm still here when you focus up.",
+        "heartbroken": "One careful verified win will fix this.",
+    }
+    return "{0}: \"{1}\"".format(state["partner"], lines.get(mood, "Ready when you are!"))
+
+
+def render_watch_frame(state, blink=False, color=True):
+    esc = "\x1b[" if color else ""
+    rst = (esc + "0m") if color else ""
+    pk = (esc + "95m") if color else ""
+    cy = (esc + "96m") if color else ""
+    gr = (esc + "92m") if color else ""
+    dim = (esc + "2m") if color else ""
+    bold = (esc + "1m") if color else ""
+
+    agent_lbl = (state.get("agent") or "agent").capitalize()
+    partner_lbl = state.get("partner") or "Claudia"
+    mood = state.get("mood") or "happy"
+    xp = int(state.get("xp") or 0)
+    stage = state.get("stage") or "First Date"
+    nxt_name, nxt_need = next_stage(xp)
+    cur_floor = 0
+    for thr, nm in STAGES:
+        if xp >= thr:
+            cur_floor = thr
+    nxt_cap = (xp + nxt_need) if nxt_name else max(xp, 2000)
+    ratio = 1.0 if not nxt_name else max(0.0, min(1.0, float(xp - cur_floor) / max(1, nxt_cap - cur_floor)))
+    filled = int(round(ratio * 16))
+    bar = ("\u2588" * filled) + ("\u2591" * (16 - filled))
+
+    m = compute_metrics(state)
+    delta = m.get("token_delta_vs_baseline_pct")
+    tok_str = "{0:+.0f}% tokens".format(delta) if delta is not None else "no token baseline yet"
+
+    ea, ep = _watch_faces(mood, blink)
+    mouth_a = "  \u25e1  " if mood in ("happy", "ecstatic", "chill") else "  \u203e  "
+    mouth_p = "  \u25e1  " if mood in ("happy", "ecstatic", "chill") else "  \u203e  "
+    heart = "\u2665" if not blink else "\u2661"
+
+    w = 48
+    top = "\u256d" + ("\u2500" * w) + "\u256e"
+    bot = "\u2570" + ("\u2500" * w) + "\u256f"
+
+    def pad(text, vis_len=None):
+        vl = len(text) if vis_len is None else vis_len
+        return "\u2502 " + text + (" " * max(0, w - 2 - vl)) + " \u2502"
+
+    title_plain = "{0} {1} {2}  [{3}]".format(agent_lbl, heart, partner_lbl, stage)
+    title_col = "{0}{1}{2} {3}{4}{2} {5}{6}{2}  {7}[{8}]{2}".format(
+        bold + cy, agent_lbl, rst, pk, heart, bold + pk, partner_lbl, dim, stage
+    )
+    row1 = "     .---.               .~~~."
+    row2 = "    ({0})     {1}     ({2})".format(ea, heart, ep)
+    row3 = "    ( {0} )           ( {1} )".format(mouth_a, mouth_p)
+    row4 = "     '---'               '---'"
+    row5 = "   {0:^9}           {1:^9}".format(agent_lbl[:9], partner_lbl[:9])
+    xp_plain = "XP {0:,} [{1}] {2}".format(xp, bar, mood)
+    tok_plain = "Savings: {0}  |  Streak: {1}".format(tok_str, state.get("streak", 0))
+    bub = _watch_bubble(state)
+    if len(bub) > w - 2:
+        bub = bub[:w - 5] + "..."
+
+    lines = [
+        top,
+        pad(title_col, len(title_plain)),
+        pad(""),
+        pad(cy + row1[:16] + rst + pk + row1[16:] + rst, len(row1)),
+        pad(cy + row2[:14] + rst + pk + row2[14:] + rst, len(row2)),
+        pad(cy + row3[:15] + rst + pk + row3[15:] + rst, len(row3)),
+        pad(cy + row4[:16] + rst + pk + row4[16:] + rst, len(row4)),
+        pad(dim + row5 + rst, len(row5)),
+        pad(""),
+        pad("{0}XP {1:,}{2} [{3}{4}{2}] {5}{6}{2}".format(bold, xp, rst, pk, bar, gr, mood), len(xp_plain)),
+        pad(dim + tok_plain + rst, len(tok_plain)),
+        pad(bub, len(bub)),
+        bot,
+    ]
+    return "\n".join(lines)
+
+
+def cmd_watch(args):
+    import time as _t
+    use_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    if args.once:
+        st = _load_or_default(args)
+        print(render_watch_frame(st, blink=False, color=use_color))
+        return
+    frame = 0
+    try:
+        while True:
+            st = _load_or_default(args)
+            if use_color:
+                sys.stdout.write("\x1b[2J\x1b[H")
+            sys.stdout.write(render_watch_frame(st, blink=(frame % 3 == 2), color=use_color) + "\n")
+            if use_color:
+                sys.stdout.write("  Ctrl+C to exit  \u00b7  run 'gf' for the full Pou room\n")
+            sys.stdout.flush()
+            frame += 1
+            _t.sleep(max(0.2, float(args.interval)))
+    except KeyboardInterrupt:
+        pass
+
+
+def cmd_swarm(args):
+    project = getattr(args, "dir", None) or os.environ.get("AGENT_GIRLFRIEND_DIR")
+    data = collect_swarm(project)
+    if getattr(args, "json", False):
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return
+    couples = data["couples"]
+    s = data["summary"]
+    if not couples:
+        print("No couples in the neighborhood yet.")
+        print("Start one with: partner.py --agent grok init   (or claude, codex, cursor, muse, gemini)")
+        return
+    print("Swarm Neighborhood ({0} couple{1}, {2:,} total XP)".format(
+        s["total_couples"], "" if s["total_couples"] == 1 else "s", s["total_xp"]
+    ))
+    for c in couples:
+        tok = "{0:+.0f}%".format(c["token_delta_pct"]) if c["token_delta_pct"] is not None else "n/a"
+        print("  {0:<10} \u2665 {1:<10} {2:<18} {3:>5} XP  {4:<11} tokens:{5}".format(
+            c["agent"][:10], c["partner"][:10], c["stage"][:18], c["xp"], c["mood"], tok
+        ))
+    if s["shared_helpers"]:
+        print("Shared Family Helpers ({0}): {1}".format(
+            len(s["shared_helpers"]), ", ".join(h.get("name", h.get("slug", "")) for h in s["shared_helpers"][:8])
+        ))
+
+
+def cmd_artifact(args):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import dashboard
+    project = getattr(args, "dir", None) or os.environ.get("AGENT_GIRLFRIEND_DIR")
+    agent = effective_swarm_agent(args)
+    initial_view = "swarm" if getattr(args, "swarm", False) else "couple"
+    html = dashboard.render_html(dashboard.collect(project, agent=agent, initial_view=initial_view))
+    out = getattr(args, "out", None)
+    if out:
+        path = os.path.abspath(os.path.expanduser(out))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = "{0}.{1}.{2}.tmp".format(path, os.getpid(), uuid.uuid4().hex[:8])
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(html)
+        os.replace(tmp, path)
+        print("Wrote self-contained Pou artifact: " + path)
+    else:
+        sys.stdout.write(html)
+
+
 def cmd_dashboard(args):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import dashboard
     project = getattr(args, "dir", None) or os.environ.get("AGENT_GIRLFRIEND_DIR")
+    agent = effective_swarm_agent(args)
+    initial_view = "swarm" if getattr(args, "swarm", False) else "couple"
     if args.export:
-        print("Exported dashboard snapshot: " + dashboard.export(args.export, project))
+        print("Exported dashboard snapshot: " + dashboard.export(args.export, project, agent=agent, initial_view=initial_view))
         return
-    rc = dashboard.serve(project, args.port, not args.no_open)
+    rc = dashboard.serve(project, args.port, not args.no_open, agent=agent, initial_view=initial_view)
     if rc:
         sys.exit(rc)
 
@@ -1051,35 +1391,43 @@ def cmd_intro(args):
     print("  Live dashboard:  python3 {0} dashboard".format(os.path.relpath(os.path.abspath(__file__))))
 
 
+def _add_swarm_arg(sp):
+    sp.add_argument("--agent", dest="sub_agent", help="per-agent swarm state (~/.agent-girlfriend/agents/<slug>.json)")
+    return sp
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog="partner.py", description="agent-girlfriend relationship helper")
     p.add_argument("--dir", help="project directory that holds .agent-girlfriend/ (default: cwd)")
+    p.add_argument("--agent", dest="swarm_agent", help="per-agent swarm state (~/.agent-girlfriend/agents/<slug>.json)")
     sub = p.add_subparsers(dest="cmd")
 
     s = sub.add_parser("init")
-    s.add_argument("--agent", default="agent")
+    s.add_argument("--agent", default=None)
     s.add_argument("--partner")
     s.add_argument("--mode", choices=MODES, default="normal")
     s.add_argument("--force", action="store_true", help="overwrite existing state")
+    s.add_argument("--swarm", dest="swarm_slot", action="store_true",
+                   help="store in per-agent swarm slot (~/.agent-girlfriend/agents/<slug>.json)")
     s.set_defaults(func=cmd_init)
 
-    s = sub.add_parser("status")
+    s = _add_swarm_arg(sub.add_parser("status"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_status)
 
-    s = sub.add_parser("win")
+    s = _add_swarm_arg(sub.add_parser("win"))
     s.add_argument("--first-shot", action="store_true")
     s.add_argument("--efficient", action="store_true")
     s.add_argument("--verified", action="store_true")
     s.add_argument("--note")
     s.set_defaults(func=cmd_win)
 
-    s = sub.add_parser("mistake")
+    s = _add_swarm_arg(sub.add_parser("mistake"))
     s.add_argument("--kind", choices=MISTAKE_KINDS, required=True)
     s.add_argument("--note")
     s.set_defaults(func=cmd_mistake)
 
-    s = sub.add_parser("lesson")
+    s = _add_swarm_arg(sub.add_parser("lesson"))
     s.add_argument("text")
     s.add_argument("--root-cause")
     s.set_defaults(func=cmd_lesson)
@@ -1102,7 +1450,7 @@ def build_parser():
     s = sub.add_parser("mode")
     s.add_argument("mode", choices=MODES)
     s.set_defaults(func=cmd_mode)
-    s = sub.add_parser("metrics")
+    s = _add_swarm_arg(sub.add_parser("metrics"))
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_metrics)
 
@@ -1114,16 +1462,35 @@ def build_parser():
     s = sub.add_parser("context")
     s.set_defaults(func=cmd_context)
 
-    s = sub.add_parser("spawn-helper")
+    s = _add_swarm_arg(sub.add_parser("spawn-helper"))
     s.add_argument("name")
     s.add_argument("--from-lesson", required=True)
     s.set_defaults(func=cmd_spawn_helper)
 
-    s = sub.add_parser("dashboard")
+    s = _add_swarm_arg(sub.add_parser("dashboard"))
     s.add_argument("--port", type=int, default=4242)
     s.add_argument("--no-open", action="store_true")
     s.add_argument("--export", metavar="PATH")
+    s.add_argument("--swarm", action="store_true", help="open directly in Swarm Neighborhood view")
     s.set_defaults(func=cmd_dashboard)
+
+    s = _add_swarm_arg(sub.add_parser("prompt"))
+    s.set_defaults(func=cmd_prompt)
+
+    s = _add_swarm_arg(sub.add_parser("watch"))
+    s.add_argument("--once", action="store_true", help="render one frame and exit")
+    s.add_argument("--interval", type=float, default=2.0, help="refresh interval in seconds")
+    s.set_defaults(func=cmd_watch)
+
+    s = sub.add_parser("swarm")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--text", action="store_true")
+    s.set_defaults(func=cmd_swarm)
+
+    s = _add_swarm_arg(sub.add_parser("artifact"))
+    s.add_argument("--swarm", action="store_true", help="open directly in Swarm Neighborhood view")
+    s.add_argument("--out", metavar="PATH", help="write HTML artifact to PATH instead of stdout")
+    s.set_defaults(func=cmd_artifact)
 
     s = sub.add_parser("intro")
     s.add_argument("--fast", action="store_true", help="no animation (also automatic when not a TTY)")

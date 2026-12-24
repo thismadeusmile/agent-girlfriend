@@ -1,30 +1,32 @@
 #!/usr/bin/env bash
-# agent-girlfriend universal installer
+# agent-girlfriend universal installer (Grok · Codex · Muse · Cursor · Gemini · Claude)
 #
 #   curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash
-#   curl -fsSL .../install.sh | bash -s -- --claude
+#   curl -fsSL .../install.sh | bash -s -- --all --hooks
 #
 # Targets (combine freely):
-#   --claude    ~/.claude/skills/agent-girlfriend
-#   --cursor    ~/.cursor/skills/agent-girlfriend
-#   --codex     ~/.agents/skills/agent-girlfriend
 #   --grok      ~/.grok/skills/agent-girlfriend
+#   --codex     ~/.agents/skills/agent-girlfriend
 #   --muse      ~/.config/muse/skills/agent-girlfriend   (or $XDG_CONFIG_HOME/muse/skills)
+#   --cursor    ~/.cursor/skills/agent-girlfriend
+#   --gemini    ~/.gemini/skills/agent-girlfriend
+#   --claude    ~/.claude/skills/agent-girlfriend
 #   --agents    ~/.agents/skills/agent-girlfriend        (shared standard folder)
 #   --project   ./.agents/skills, ./.claude/skills, ./.cursor/skills, ./.grok/skills
 #   --all       every user-level target above
 #   --dest DIR  custom skills directory (the skill goes into DIR/agent-girlfriend)
-#   --hooks     v2: register automatic telemetry hooks (Claude Code settings.json / Cursor hooks.json)
-#   --uninstall remove the skill from the selected targets and agent-girlfriend's hook entries
+#   --hooks     register automatic telemetry hooks + native Claude Code statusLine
+#   --uninstall remove the skill, global gf CLI, and agent-girlfriend's hook/statusLine entries
 #               (relationship state is kept)
 #   -h, --help
-# With no target, installs to every user-level folder whose agent is detected, or to ~/.agents/skills.
+# With no target, auto-detects every installed AI on your machine and installs the global 'gf' CLI.
 set -euo pipefail
 
 REPO="thismadeusmile/agent-girlfriend"
 BRANCH="${AGENT_GIRLFRIEND_BRANCH:-main}"
 NAME="agent-girlfriend"
 MUSE_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/muse"
+BIN_DIR="${AGENT_GIRLFRIEND_BIN_DIR:-$HOME/.local/bin}"
 
 TARGETS=()
 CUSTOM=()
@@ -37,31 +39,32 @@ WANT_ALL=0
 
 usage() {
   cat <<'USAGE'
-agent-girlfriend universal installer
+agent-girlfriend universal installer (Grok · Codex · Muse · Cursor · Gemini · Claude)
 
   curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash
-  curl -fsSL .../install.sh | bash -s -- --claude --hooks
+  curl -fsSL .../install.sh | bash -s -- --all --hooks
 
 Targets (combine freely):
-  --claude    ~/.claude/skills/agent-girlfriend
-  --cursor    ~/.cursor/skills/agent-girlfriend
-  --codex     ~/.agents/skills/agent-girlfriend
   --grok      ~/.grok/skills/agent-girlfriend
+  --codex     ~/.agents/skills/agent-girlfriend
   --muse      ~/.config/muse/skills/agent-girlfriend   (or $XDG_CONFIG_HOME/muse/skills)
+  --cursor    ~/.cursor/skills/agent-girlfriend
+  --gemini    ~/.gemini/skills/agent-girlfriend
+  --claude    ~/.claude/skills/agent-girlfriend
   --agents    ~/.agents/skills/agent-girlfriend        (shared standard folder)
   --project   ./.agents/skills, ./.claude/skills, ./.cursor/skills, ./.grok/skills
   --all       every user-level target above
   --dest DIR  custom skills directory (the skill goes into DIR/agent-girlfriend)
-  --hooks     also register automatic hooks (v2):
-                --claude --hooks   -> ~/.claude/settings.json   (PostToolUse, Stop, SessionEnd)
+  --hooks     also register automatic hooks & native terminal status bar:
+                --claude --hooks   -> ~/.claude/settings.json   (hooks + native statusLine)
                 --cursor --hooks   -> ~/.cursor/hooks.json      (afterShellExecution, afterFileEdit, stop)
-                --all --hooks      -> both user-level files
+                --all --hooks      -> every supported hook file
                 --project --hooks  -> ./.claude/settings.json and ./.cursor/hooks.json
-              Existing settings and other hooks are preserved (safe JSON merge, backup kept).
-  --uninstall remove the skill from the selected targets and agent-girlfriend's hook
-              entries only (relationship state is kept)
+              Existing settings, other hooks, and custom statusLines are preserved safely.
+  --uninstall remove the skill, global 'gf' CLI, and agent-girlfriend's hook/statusLine entries
+              (relationship state is kept)
   -h, --help
-With no target, installs to every user-level folder whose agent is detected, or to ~/.agents/skills.
+With no target, auto-detects every installed AI on your machine and installs 'gf' to ~/.local/bin/gf.
 USAGE
 }
 
@@ -74,11 +77,12 @@ while [ $# -gt 0 ]; do
     --codex|--agents) add "$HOME/.agents/skills" ;;
     --grok) add "$HOME/.grok/skills" ;;
     --muse) add "$MUSE_HOME/skills" ;;
+    --gemini) add "$HOME/.gemini/skills" ;;
     --project) PROJECT=1 ;;
     --all)
       WANT_ALL=1
-      add "$HOME/.claude/skills"; add "$HOME/.cursor/skills"; add "$HOME/.agents/skills"
-      add "$HOME/.grok/skills"; add "$MUSE_HOME/skills" ;;
+      add "$HOME/.grok/skills"; add "$HOME/.agents/skills"; add "$MUSE_HOME/skills"
+      add "$HOME/.cursor/skills"; add "$HOME/.gemini/skills"; add "$HOME/.claude/skills" ;;
     --dest) shift; [ $# -gt 0 ] || { echo "--dest needs a directory" >&2; exit 1; }; CUSTOM+=("$1") ;;
     --hooks) HOOKS=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -95,11 +99,12 @@ if [ "$PROJECT" = 1 ]; then
 fi
 
 if [ "${#TARGETS[@]}" -eq 0 ]; then
-  [ -d "$HOME/.claude" ] && TARGETS+=("$HOME/.claude/skills")
-  [ -d "$HOME/.cursor" ] && TARGETS+=("$HOME/.cursor/skills")
-  [ -d "$HOME/.codex" ] && TARGETS+=("$HOME/.agents/skills")
   [ -d "$HOME/.grok" ] && TARGETS+=("$HOME/.grok/skills")
+  { [ -d "$HOME/.codex" ] || [ -d "$HOME/.agents" ]; } && TARGETS+=("$HOME/.agents/skills")
   [ -d "$MUSE_HOME" ] && TARGETS+=("$MUSE_HOME/skills")
+  [ -d "$HOME/.cursor" ] && TARGETS+=("$HOME/.cursor/skills")
+  [ -d "$HOME/.gemini" ] && TARGETS+=("$HOME/.gemini/skills")
+  [ -d "$HOME/.claude" ] && TARGETS+=("$HOME/.claude/skills")
   [ "${#TARGETS[@]}" -eq 0 ] && TARGETS+=("$HOME/.agents/skills")
 fi
 
@@ -128,7 +133,6 @@ plan_hooks() {
   if [ "$WANT_CLAUDE" = 1 ] || [ "$WANT_ALL" = 1 ]; then HOOK_FILES+=("claude|user|$HOME/.claude/settings.json"); explicit=1; fi
   if [ "$WANT_CURSOR" = 1 ] || [ "$WANT_ALL" = 1 ]; then HOOK_FILES+=("cursor|user|$HOME/.cursor/hooks.json"); explicit=1; fi
   if [ "$explicit" = 0 ]; then
-    # --hooks / --uninstall without an agent flag: use detected agents.
     local t
     for t in "${TARGETS[@]}"; do
       [ "$t" = "$HOME/.claude/skills" ] && HOOK_FILES+=("claude|user|$HOME/.claude/settings.json")
@@ -141,15 +145,20 @@ plan_hooks() {
 }
 
 run_hooks() {  # $1 = install|uninstall, $2 = hooks_config.py path
-  local cfg="$2" f agent scope path cmd skill
+  local cfg="$2" f agent scope path cmd sl_cmd skill
   [ -n "$PY" ] || { echo "  python3 not found: hook registration skipped" >&2; return 0; }
   for f in "${HOOK_FILES[@]:-}"; do
     [ -n "$f" ] || continue
     agent="${f%%|*}"; scope="$(echo "$f" | cut -d'|' -f2)"; path="${f##*|}"
     if [ "$scope" = project ]; then skill="$PWD/.$agent/skills/$NAME"; else skill="$HOME/.$agent/skills/$NAME"; fi
     cmd="\"$PY\" \"$skill/scripts/hook.py\" $agent"
+    sl_cmd="\"$PY\" \"$skill/scripts/statusline.py\""
     if [ "$1" = uninstall ] && [ ! -f "$path" ]; then continue; fi
-    "$PY" "$cfg" "$1" --agent "$agent" --file "$path" --command "$cmd" || true
+    if [ "$agent" = claude ] && [ "$1" = install ]; then
+      "$PY" "$cfg" "$1" --agent "$agent" --file "$path" --command "$cmd" --statusline-command "$sl_cmd" || true
+    else
+      "$PY" "$cfg" "$1" --agent "$agent" --file "$path" --command "$cmd" || true
+    fi
   done
 }
 
@@ -166,6 +175,10 @@ if [ "$UNINSTALL" = 1 ]; then
   for t in "${TARGETS[@]}"; do
     if [ -d "$t/$NAME" ]; then rm -rf "${t:?}/$NAME"; echo "removed  $t/$NAME"; fi
   done
+  if [ -f "$BIN_DIR/gf" ] && grep -q "agent-girlfriend" "$BIN_DIR/gf" 2>/dev/null; then
+    rm -f "$BIN_DIR/gf"
+    echo "removed  $BIN_DIR/gf"
+  fi
   echo "Done. Relationship state (.agent-girlfriend/) was left untouched."
   exit 0
 fi
@@ -205,14 +218,22 @@ for t in "${TARGETS[@]}"; do
   [ -d "$SRC/references" ] && cp -R "$SRC/references" "$t/$NAME/references"
   [ -d "$SRC/scripts" ] && cp -R "$SRC/scripts" "$t/$NAME/scripts"
   [ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$t/$NAME/LICENSE"
-  chmod +x "$t/$NAME/scripts/"*.py "$t/$NAME/scripts/"*.sh 2>/dev/null || true
+  chmod +x "$t/$NAME/scripts/"*.py "$t/$NAME/scripts/"*.sh "$t/$NAME/scripts/gf" 2>/dev/null || true
   echo "  installed  $t/$NAME"
   [ -z "$FIRST_INSTALL" ] && FIRST_INSTALL="$t/$NAME"
 done
 
+# Install 2-letter global 'gf' CLI
+if [ -f "$FIRST_INSTALL/scripts/gf" ]; then
+  mkdir -p "$BIN_DIR"
+  cp "$FIRST_INSTALL/scripts/gf" "$BIN_DIR/gf"
+  chmod +x "$BIN_DIR/gf"
+  echo "  installed  $BIN_DIR/gf  (2-letter CLI)"
+fi
+
 if [ "$HOOKS" = 1 ]; then
   plan_hooks
-  echo "Hooks (automatic verified telemetry):"
+  echo "Hooks & native status bar:"
   if [ "${#HOOK_FILES[@]}" -eq 0 ]; then
     echo "  no Claude Code or Cursor target detected; run with --claude --hooks or --cursor --hooks"
   else
@@ -222,20 +243,32 @@ fi
 
 cat <<EOF
 
-Done! Your agent now has a partner waiting.
-  Claudia (Claude) · Gloria (Grok) · Musa (Muse) · Gina (GPT/Codex) · Gema (Gemini) · Clara (Cursor)
+Done! Your AI agents now have partners waiting.
+  Gloria (Grok) · Gina (Codex/GPT) · Musa (Muse) · Clara (Cursor) · Gema (Gemini) · Claudia (Claude)
 
-Next steps:
-  1. Restart your agent (or start a new session) so it picks up the skill.
-  2. In your project, start the relationship:
-       python3 $FIRST_INSTALL/scripts/partner.py init --agent <claude|grok|muse|codex|gemini|cursor>
-  3. Watch the story and the live dashboard:
-       python3 $FIRST_INSTALL/scripts/partner.py intro
-       python3 $FIRST_INSTALL/scripts/partner.py dashboard
-  4. Ask your agent: "How is your girlfriend doing?"
+Instant 2-letter CLI (works in every terminal & IDE):
+  gf                    Open the Pou-style companion room
+  gf watch              Live mini-Pou terminal panel (great in tmux / split panes)
+  gf swarm              View your whole multi-agent Swarm Neighborhood
+  gf artifact           Generate a self-contained HTML widget for Grok Bot / Muse / Claude / ChatGPT
+  gf prompt             1-line status for zsh/bash RPROMPT, tmux status-right, or Starship
+
+Shell / tmux prompt snippet (works with Codex, Gemini CLI, Aider, any shell):
+  RPROMPT='\$(gf prompt)'     # zsh
+  set -g status-right '#(gf prompt)'   # tmux
 EOF
+
+case ":${PATH:-}:" in
+  *":$BIN_DIR:"*) ;;
+  *)
+    echo
+    echo "  PATH tip: add $BIN_DIR to your shell PATH to run 'gf' from anywhere:"
+    echo "    export PATH=\"$BIN_DIR:\$PATH\""
+    ;;
+esac
+
 if [ "$HOOKS" != 1 ]; then
-  echo "  Tip: add --hooks to score every turn automatically from real tests and token usage."
+  echo "  Tip: add --hooks to enable automatic verified telemetry and Claude Code's native bottom status bar."
 fi
 echo
 echo "Building a family does not happen in 2 or 3 days."

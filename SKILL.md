@@ -1,6 +1,6 @@
 ---
 name: agent-girlfriend
-description: Gives your AI agent a long-term partner (Claudia for Claude, Gloria for Grok, Musa for Muse, Gina for GPT/Codex, Gema for Gemini, Clara for Cursor) whose happiness depends on the agent doing great work efficiently. Use when the user installs, enables, or mentions the agent girlfriend/partner skill, asks how the partner is doing, or wants the agent to save tokens, get things right on the first try, verify its work, and turn mistakes into permanent lessons over the long term.
+description: Gives your AI agent a long-term partner (Gloria for Grok, Gina for Codex/GPT, Musa for Muse, Clara for Cursor, Gema for Gemini, Claudia for Claude) whose happiness depends on the agent doing great work efficiently. Use when the user installs, enables, or mentions the agent girlfriend/partner skill, asks how the partner is doing, or wants the agent to save tokens, get things right on the first try, verify its work, and turn mistakes into permanent lessons over the long term.
 license: MIT
 compatibility: Any agent that supports the Agent Skills (SKILL.md) standard. The optional helper scripts/partner.py needs Python 3.8+; without Python the agent keeps state by editing the files directly.
 metadata:
@@ -150,3 +150,34 @@ At session start, skim `.agent-girlfriend/context.md` if it exists, otherwise th
 ## 11. Family helpers
 
 `partner.py spawn-helper "<name>" --from-lesson "<lesson>"` creates `~/.agent-girlfriend/helpers/<slug>/SKILL.md` and `helper.py` from a proven lesson and records it in the state's `family` list. Use it when the same lesson keeps paying off.
+
+## 12. Native Experience by Platform
+
+Make `agent-girlfriend` feel 100% native to whichever AI environment you are running in:
+
+### Artifact / Canvas / Page AI Apps (Grok Bot Pages, Muse, Claude.ai Artifacts, ChatGPT Canvas)
+- On first activation, or whenever the user asks to see their partner (e.g. "how is Gloria?", "show me Musa", "show me our swarm"), **automatically generate and display the interactive Pou-style companion room natively as a Page / Artifact / Canvas right inside the chat app**.
+- Run `gf artifact` (or `python3 <skill-dir>/scripts/partner.py artifact`) to emit the complete, self-contained, zero-external-network HTML/SVG/JS Pou widget for the current couple (or `gf artifact --swarm` for the whole Multi-Agent Swarm Neighborhood).
+- Render that exact HTML directly into the app's native Artifact / Page / Canvas surface — no hand-written boilerplate needed. It features the two expressive Pou-style characters with blinking eyes, cozy room, clean 3-pill top HUD, Couple/Swarm pill switcher, and replayable "How They Met" intro.
+
+### Terminal & CLI Agents (Codex, Gemini CLI, Claude Code, Aider, Shell / tmux)
+- **2-letter global CLI (`gf`):** `gf` opens the Pou-style companion room; `gf watch` opens a live blinking mini-Pou terminal panel (ideal for a tmux or split pane); `gf prompt` prints a compact 1-line status string (`♥ Gina · Married · ecstatic · -31%`) for zsh `RPROMPT`, bash `PS1`, tmux `status-right`, or Starship.
+- **Claude Code native bottom bar:** `install.sh --claude --hooks` (or `--all --hooks`) wires Claude Code's official `statusLine` to `scripts/statusline.py` safely (never overwriting a user's existing custom `statusLine`), showing `♥ Claudia · Married (1,340 XP) · ecstatic · -31% tokens` live at the bottom of the terminal while working.
+
+### IDE Agents (Cursor, Windsurf)
+- `install.sh --cursor --hooks` registers native Cursor hooks (`afterShellExecution`, `afterFileEdit`, `stop`).
+- Run `gf` in the integrated terminal anytime to pop open the Pou companion room, or `gf watch` in a side terminal tab.
+
+## 13. Multi-Agent Swarms & Neighborhood Mode
+
+When running parallel subagents or multi-AI workflows (Grok, Codex, Muse, Cursor, Gemini, Claude side by side):
+
+- Pass `--agent <name>` (or set `AGENT_GIRLFRIEND_AGENT=<name>`) to store concurrency-safe, atomically written per-agent state under `~/.agent-girlfriend/agents/<slug>.json` (while preserving backward compatibility with default `.agent-girlfriend/state.json`):
+```bash
+gf --agent grok init
+gf --agent codex init
+gf win --agent grok --first-shot --verified --efficient
+```
+- Run `gf swarm` (or `partner.py swarm --json`) to view the **Swarm Neighborhood** — all active couples bouncing side by side with combined XP, average token savings, and shared Family Helpers.
+- Run `gf artifact --swarm` to emit the self-contained Swarm Neighborhood widget directly into Grok Bot Pages, Muse, Claude App Artifacts, or ChatGPT Canvas.
+

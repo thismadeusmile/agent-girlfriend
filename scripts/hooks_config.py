@@ -1,37 +1,40 @@
 #!/usr/bin/env python3
-"""hooks_config.py - safe, idempotent, non-destructive hook registration for agent-girlfriend.
+"""hooks_config.py - safe JSON merge/unmerge for Claude Code and Cursor hooks + statusLine.
 
-  hooks_config.py install|uninstall --agent claude|cursor --file PATH --command CMD
-
-Only entries whose command contains the marker "agent-girlfriend" and "hook.py" are
-added or removed. Every other setting and hook is preserved byte-for-byte in meaning.
-A timestamped backup (<file>.agent-girlfriend.bak) is written before the first change.
-Standard library only.
+Preserves all existing user settings and other hooks. Creates a .bak backup on
+first write. Refuses to touch malformed JSON. Removes only agent-girlfriend's
+own entries on uninstall. Never overwrites a user's custom statusLine.
+Standard library only (Python 3.8+).
 """
 import argparse
 import json
 import os
 import shutil
 import sys
+import uuid
 
-MARK_A = "agent-girlfriend"
-MARK_B = "hook.py"
-CLAUDE_EVENTS = ["PostToolUse", "Stop", "SessionEnd"]
-CURSOR_EVENTS = ["afterShellExecution", "afterFileEdit", "stop"]
+CLAUDE_EVENTS = ("PostToolUse", "Stop", "SessionEnd")
+CURSOR_EVENTS = ("afterShellExecution", "afterFileEdit", "stop")
 
 
 def is_ours_cmd(cmd):
-    return isinstance(cmd, str) and MARK_A in cmd and MARK_B in cmd
+    if not isinstance(cmd, str):
+        return False
+    return "agent-girlfriend" in cmd and ("hook.py" in cmd or "statusline.py" in cmd)
+
+
+def is_ours_statusline(sl):
+    return isinstance(sl, dict) and is_ours_cmd(sl.get("command"))
 
 
 def load(path):
     if not os.path.exists(path):
         return {}, False
     with open(path, "r", encoding="utf-8") as fh:
-        text = fh.read()
-    if not text.strip():
+        raw = fh.read().strip()
+    if not raw:
         return {}, True
-    data = json.loads(text)  # raises on invalid JSON -> caller refuses to touch the file
+    data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("top-level JSON is not an object")
     return data, True
@@ -39,9 +42,9 @@ def load(path):
 
 def save(path, data, existed):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    if existed and os.path.exists(path):
+    if existed and not os.path.exists(path + ".agent-girlfriend.bak"):
         shutil.copy2(path, path + ".agent-girlfriend.bak")
-    tmp = path + ".agent-girlfriend.tmp"
+    tmp = "{0}.{1}.{2}.tmp".format(path, os.getpid(), uuid.uuid4().hex[:8])
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
@@ -51,13 +54,13 @@ def save(path, data, existed):
 def claude_has(groups, command):
     for g in groups:
         if isinstance(g, dict):
-            for h in g.get("hooks", []) or []:
+            for h in g.get("hooks", []):
                 if isinstance(h, dict) and h.get("command") == command:
                     return True
     return False
 
 
-def install_claude(data, command):
+def install_claude(data, command, statusline_command=None, path_label=""):
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise ValueError("'hooks' is not an object")
@@ -65,8 +68,7 @@ def install_claude(data, command):
     for ev in CLAUDE_EVENTS:
         groups = hooks.setdefault(ev, [])
         if not isinstance(groups, list):
-            raise ValueError("'hooks.{0}' is not a list".format(ev))
-        # Drop stale agent-girlfriend entries pointing at an old path, then add if missing.
+            raise ValueError("hooks.{0} is not a list".format(ev))
         for g in groups:
             if isinstance(g, dict) and isinstance(g.get("hooks"), list):
                 before = len(g["hooks"])
@@ -79,33 +81,51 @@ def install_claude(data, command):
                 entry = {"matcher": "*", "hooks": entry["hooks"]}
             groups.append(entry)
             changed = True
+
+    if statusline_command:
+        existing_sl = data.get("statusLine")
+        if existing_sl is None:
+            data["statusLine"] = {"type": "command", "command": statusline_command}
+            changed = True
+        elif is_ours_statusline(existing_sl):
+            if existing_sl.get("command") != statusline_command or existing_sl.get("type") != "command":
+                data["statusLine"] = {"type": "command", "command": statusline_command}
+                changed = True
+        else:
+            where = " in {0}".format(path_label) if path_label else ""
+            print(
+                "  note      preserved existing custom statusLine{0}; to enable ours, set statusLine.command to: {1}"
+                .format(where, statusline_command)
+            )
     return changed
 
 
 def uninstall_claude(data):
-    hooks = data.get("hooks")
-    if not isinstance(hooks, dict):
-        return False
     changed = False
-    for ev in list(hooks.keys()):
-        groups = hooks.get(ev)
-        if not isinstance(groups, list):
-            continue
-        new_groups = []
-        for g in groups:
-            if isinstance(g, dict) and isinstance(g.get("hooks"), list):
-                kept = [h for h in g["hooks"] if not (isinstance(h, dict) and is_ours_cmd(h.get("command")))]
-                if len(kept) != len(g["hooks"]):
-                    changed = True
-                    if not kept:
-                        continue  # group only held our hook
-                    g = dict(g, hooks=kept)
-            new_groups.append(g)
-        if new_groups:
-            hooks[ev] = new_groups
-        elif groups:
-            del hooks[ev]
-            changed = True
+    hooks = data.get("hooks")
+    if isinstance(hooks, dict):
+        for ev in list(hooks.keys()):
+            groups = hooks.get(ev)
+            if not isinstance(groups, list):
+                continue
+            new_groups = []
+            for g in groups:
+                if isinstance(g, dict) and isinstance(g.get("hooks"), list):
+                    kept = [h for h in g["hooks"] if not (isinstance(h, dict) and is_ours_cmd(h.get("command")))]
+                    if len(kept) != len(g["hooks"]):
+                        changed = True
+                        if not kept:
+                            continue
+                        g = dict(g, hooks=kept)
+                new_groups.append(g)
+            if new_groups:
+                hooks[ev] = new_groups
+            elif groups:
+                del hooks[ev]
+                changed = True
+    if is_ours_statusline(data.get("statusLine")):
+        del data["statusLine"]
+        changed = True
     return changed
 
 
@@ -118,14 +138,13 @@ def install_cursor(data, command):
     for ev in CURSOR_EVENTS:
         entries = hooks.setdefault(ev, [])
         if not isinstance(entries, list):
-            raise ValueError("'hooks.{0}' is not a list".format(ev))
-        kept = [e for e in entries
-                if not (isinstance(e, dict) and is_ours_cmd(e.get("command")) and e.get("command") != command)]
+            raise ValueError("hooks.{0} is not a list".format(ev))
+        kept = [e for e in entries if not (isinstance(e, dict) and is_ours_cmd(e.get("command")) and e.get("command") != command)]
         if len(kept) != len(entries):
+            entries[:] = kept
             changed = True
-        entries[:] = kept
         if not any(isinstance(e, dict) and e.get("command") == command for e in entries):
-            entries.append({"command": command, "timeout": 10})
+            entries.append({"command": command})
             changed = True
     return changed
 
@@ -155,6 +174,7 @@ def main():
     ap.add_argument("--agent", choices=["claude", "cursor"], required=True)
     ap.add_argument("--file", required=True)
     ap.add_argument("--command", default="")
+    ap.add_argument("--statusline-command", default="")
     a = ap.parse_args()
     path = os.path.expanduser(a.file)
     try:
@@ -169,7 +189,10 @@ def main():
         return 0
     try:
         if a.agent == "claude":
-            changed = install_claude(data, a.command) if a.action == "install" else uninstall_claude(data)
+            if a.action == "install":
+                changed = install_claude(data, a.command, a.statusline_command or None, path)
+            else:
+                changed = uninstall_claude(data)
         else:
             changed = install_cursor(data, a.command) if a.action == "install" else uninstall_cursor(data)
     except ValueError as exc:
