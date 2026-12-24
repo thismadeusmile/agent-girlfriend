@@ -32,7 +32,17 @@ import json
 import os
 import re
 import sys
+import threading
 import uuid
+
+try:
+    import fcntl
+except ImportError:  # Windows: locking degrades to a no-op
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 VERSION = 2
 
@@ -188,6 +198,68 @@ def context_path(args):
     if sa:
         return os.path.join(agents_dir(), agent_slug(sa) + "-context.md")
     return os.path.join(state_dir(args), "context.md")
+
+
+# ---- cross-process state locking ------------------------------------------------------
+# Parallel swarm agents / hooks may update the same state file at the same moment.
+# Every read-modify-write runs under an exclusive lock on a ".lock" file beside the
+# state file (state.json.lock, or agents/<slug>.json.lock for per-agent swarm state).
+
+_LOCK_STATE = threading.local()
+
+
+class StateLock(object):
+    """Exclusive, re-entrant (per process) lock on <state file>.lock."""
+
+    def __init__(self, args):
+        self.path = state_path(args) + ".lock"
+        self.fh = None
+        self.nested = False
+
+    def __enter__(self):
+        held = getattr(_LOCK_STATE, "held", None)
+        if held is None:
+            held = _LOCK_STATE.held = {}
+        if held.get(self.path):
+            held[self.path] += 1
+            self.nested = True
+            return self
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+            self.fh = open(self.path, "a+")
+            if fcntl is not None:
+                fcntl.flock(self.fh.fileno(), fcntl.LOCK_EX)
+            elif msvcrt is not None:
+                try:
+                    self.fh.seek(0)
+                    msvcrt.locking(self.fh.fileno(), msvcrt.LK_LOCK, 1)
+                except Exception:
+                    pass
+        except Exception:
+            self.fh = None  # never fail a command because locking is unavailable
+        held[self.path] = 1
+        return self
+
+    def __exit__(self, *exc):
+        held = getattr(_LOCK_STATE, "held", {})
+        if self.nested:
+            held[self.path] = held.get(self.path, 1) - 1
+            return False
+        held.pop(self.path, None)
+        try:
+            if self.fh:
+                if fcntl is not None:
+                    fcntl.flock(self.fh.fileno(), fcntl.LOCK_UN)
+                elif msvcrt is not None:
+                    try:
+                        self.fh.seek(0)
+                        msvcrt.locking(self.fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    except Exception:
+                        pass
+                self.fh.close()
+        except Exception:
+            pass
+        return False
 
 
 def save(args, state):
@@ -568,6 +640,11 @@ def apply_hook_turn(args, turn):
       last_verification_cmd, file_edits, tokens (dict or None), baseline_tokens (float or None)
     Returns a dict describing what was recorded, or None if there is no relationship yet.
     """
+    with StateLock(args):
+        return _apply_hook_turn_locked(args, turn)
+
+
+def _apply_hook_turn_locked(args, turn):
     if not os.path.exists(state_path(args)):
         return None
     state = load(args)
@@ -1500,13 +1577,21 @@ def build_parser():
     return p
 
 
+MUTATING_COMMANDS = {"init", "win", "mistake", "lesson", "date", "helper", "vow", "rename",
+                     "mode", "compact", "spawn-helper"}
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     if not args.cmd:
         parser.print_help()
         return 1
-    args.func(args)
+    if args.cmd in MUTATING_COMMANDS:
+        with StateLock(args):
+            args.func(args)
+    else:
+        args.func(args)
     return 0
 
 

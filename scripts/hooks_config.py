@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hooks_config.py - safe JSON merge/unmerge for Claude Code and Cursor hooks + statusLine.
+"""hooks_config.py - safe JSON merge/unmerge for Claude Code, Cursor, Codex CLI and Gemini CLI hooks + statusLine.
 
 Preserves all existing user settings and other hooks. Creates a .bak backup on
 first write. Refuses to touch malformed JSON. Removes only agent-girlfriend's
@@ -13,8 +13,14 @@ import shutil
 import sys
 import uuid
 
-CLAUDE_EVENTS = ("PostToolUse", "Stop", "SessionEnd")
+CLAUDE_EVENTS = ("PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")
 CURSOR_EVENTS = ("afterShellExecution", "afterFileEdit", "stop")
+# Codex CLI uses the same nested (Claude-style) hooks.json format. SessionEnd is capped at 3 s.
+CODEX_EVENTS = ("PostToolUse", "Stop", "SessionEnd")
+# Gemini CLI hooks live under "hooks" in settings.json; timeout is in milliseconds.
+GEMINI_EVENTS = ("AfterTool", "AfterAgent")
+GEMINI_TIMEOUT_MS = 10000
+NESTED_MATCHER_EVENTS = ("PostToolUse", "PostToolUseFailure", "AfterTool")
 
 
 def is_ours_cmd(cmd):
@@ -60,12 +66,14 @@ def claude_has(groups, command):
     return False
 
 
-def install_claude(data, command, statusline_command=None, path_label=""):
+def install_claude(data, command, statusline_command=None, path_label="", events=None, timeouts=None):
+    events = events or CLAUDE_EVENTS
+    timeouts = timeouts or {}
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise ValueError("'hooks' is not an object")
     changed = False
-    for ev in CLAUDE_EVENTS:
+    for ev in events:
         groups = hooks.setdefault(ev, [])
         if not isinstance(groups, list):
             raise ValueError("hooks.{0} is not a list".format(ev))
@@ -76,11 +84,21 @@ def install_claude(data, command, statusline_command=None, path_label=""):
                               if not (isinstance(h, dict) and is_ours_cmd(h.get("command")) and h.get("command") != command)]
                 changed = changed or len(g["hooks"]) != before
         if not claude_has(groups, command):
-            entry = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
-            if ev == "PostToolUse":
+            entry = {"hooks": [{"type": "command", "command": command, "timeout": timeouts.get(ev, 10)}]}
+            if ev in NESTED_MATCHER_EVENTS:
                 entry = {"matcher": "*", "hooks": entry["hooks"]}
             groups.append(entry)
             changed = True
+        else:
+            # Keep the timeout of our existing entry correct (e.g. Codex SessionEnd = 3).
+            want = timeouts.get(ev)
+            if want is not None:
+                for g in groups:
+                    if isinstance(g, dict) and isinstance(g.get("hooks"), list):
+                        for h in g["hooks"]:
+                            if isinstance(h, dict) and h.get("command") == command and h.get("timeout") != want:
+                                h["timeout"] = want
+                                changed = True
 
     if statusline_command:
         existing_sl = data.get("statusLine")
@@ -98,6 +116,20 @@ def install_claude(data, command, statusline_command=None, path_label=""):
                 .format(where, statusline_command)
             )
     return changed
+
+
+def install_codex(data, command, path_label=""):
+    return install_claude(data, command, None, path_label, events=CODEX_EVENTS, timeouts={"SessionEnd": 3})
+
+
+def install_gemini(data, command, path_label=""):
+    # Respect an explicit user opt-out of Gemini hooks instead of silently re-enabling them.
+    hooks_cfg = data.get("hooksConfig")
+    if isinstance(hooks_cfg, dict) and hooks_cfg.get("enabled") is False:
+        print("  note      Gemini hooks are disabled (hooksConfig.enabled=false) in {0}; "
+              "set it to true to activate agent-girlfriend hooks".format(path_label or "settings"))
+    return install_claude(data, command, None, path_label, events=GEMINI_EVENTS,
+                          timeouts={ev: GEMINI_TIMEOUT_MS for ev in GEMINI_EVENTS})
 
 
 def uninstall_claude(data):
@@ -171,7 +203,7 @@ def uninstall_cursor(data):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("action", choices=["install", "uninstall"])
-    ap.add_argument("--agent", choices=["claude", "cursor"], required=True)
+    ap.add_argument("--agent", choices=["claude", "cursor", "codex", "gemini"], required=True)
     ap.add_argument("--file", required=True)
     ap.add_argument("--command", default="")
     ap.add_argument("--statusline-command", default="")
@@ -188,13 +220,17 @@ def main():
         print("  no hooks  {0} (file does not exist)".format(path))
         return 0
     try:
-        if a.agent == "claude":
-            if a.action == "install":
-                changed = install_claude(data, a.command, a.statusline_command or None, path)
-            else:
-                changed = uninstall_claude(data)
-        else:
+        if a.agent == "cursor":
             changed = install_cursor(data, a.command) if a.action == "install" else uninstall_cursor(data)
+        elif a.action == "uninstall":
+            # Nested Claude-style format is shared by Claude Code, Codex CLI and Gemini CLI.
+            changed = uninstall_claude(data)
+        elif a.agent == "codex":
+            changed = install_codex(data, a.command, path)
+        elif a.agent == "gemini":
+            changed = install_gemini(data, a.command, path)
+        else:
+            changed = install_claude(data, a.command, a.statusline_command or None, path)
     except ValueError as exc:
         print("  skipped  {0}: unexpected structure ({1}); left untouched".format(path, exc), file=sys.stderr)
         return 1

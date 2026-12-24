@@ -35,8 +35,11 @@ PROJECT=0
 HOOKS=0
 WANT_CLAUDE=0
 WANT_CURSOR=0
+WANT_CODEX=0
+WANT_GEMINI=0
 WANT_ALL=0
 
+main() {
 usage() {
   cat <<'USAGE'
 agent-girlfriend universal installer (Grok · Codex · Muse · Cursor · Gemini · Claude)
@@ -58,6 +61,8 @@ Targets (combine freely):
   --hooks     also register automatic hooks & native terminal status bar:
                 --claude --hooks   -> ~/.claude/settings.json   (hooks + native statusLine)
                 --cursor --hooks   -> ~/.cursor/hooks.json      (afterShellExecution, afterFileEdit, stop)
+                --codex --hooks    -> ~/.codex/hooks.json       (PostToolUse, Stop, SessionEnd)
+                --gemini --hooks   -> ~/.gemini/settings.json   (AfterTool, AfterAgent)
                 --all --hooks      -> every supported hook file
                 --project --hooks  -> ./.claude/settings.json and ./.cursor/hooks.json
               Existing settings, other hooks, and custom statusLines are preserved safely.
@@ -74,10 +79,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --claude) add "$HOME/.claude/skills"; WANT_CLAUDE=1 ;;
     --cursor) add "$HOME/.cursor/skills"; WANT_CURSOR=1 ;;
-    --codex|--agents) add "$HOME/.agents/skills" ;;
+    --codex) add "$HOME/.agents/skills"; WANT_CODEX=1 ;;
+    --agents) add "$HOME/.agents/skills" ;;
     --grok) add "$HOME/.grok/skills" ;;
     --muse) add "$MUSE_HOME/skills" ;;
-    --gemini) add "$HOME/.gemini/skills" ;;
+    --gemini) add "$HOME/.gemini/skills"; WANT_GEMINI=1 ;;
     --project) PROJECT=1 ;;
     --all)
       WANT_ALL=1
@@ -100,10 +106,11 @@ fi
 
 if [ "${#TARGETS[@]}" -eq 0 ]; then
   [ -d "$HOME/.grok" ] && TARGETS+=("$HOME/.grok/skills")
-  { [ -d "$HOME/.codex" ] || [ -d "$HOME/.agents" ]; } && TARGETS+=("$HOME/.agents/skills")
+  if [ -d "$HOME/.codex" ] || [ -d "$HOME/.agents" ]; then TARGETS+=("$HOME/.agents/skills"); fi
+  [ -d "$HOME/.codex" ] && WANT_CODEX=1
   [ -d "$MUSE_HOME" ] && TARGETS+=("$MUSE_HOME/skills")
   [ -d "$HOME/.cursor" ] && TARGETS+=("$HOME/.cursor/skills")
-  [ -d "$HOME/.gemini" ] && TARGETS+=("$HOME/.gemini/skills")
+  if [ -d "$HOME/.gemini" ]; then TARGETS+=("$HOME/.gemini/skills"); WANT_GEMINI=1; fi
   [ -d "$HOME/.claude" ] && TARGETS+=("$HOME/.claude/skills")
   [ "${#TARGETS[@]}" -eq 0 ] && TARGETS+=("$HOME/.agents/skills")
 fi
@@ -121,26 +128,67 @@ PY="$(command -v python3 || command -v python || true)"
 
 # Which hook config files to touch. Format: "agent|scope|path"
 HOOK_FILES=()
+add_hook_file() {
+  local f
+  for f in "${HOOK_FILES[@]:-}"; do [ "$f" = "$1" ] && return 0; done
+  HOOK_FILES+=("$1")
+}
 plan_hooks() {
   local explicit=0
   if [ "$PROJECT" = 1 ]; then
-    if [ "$WANT_CLAUDE" = 1 ] || [ "$WANT_ALL" = 1 ] || { [ "$WANT_CURSOR" = 0 ]; }; then
-      HOOK_FILES+=("claude|project|$PWD/.claude/settings.json"); fi
-    if [ "$WANT_CURSOR" = 1 ] || [ "$WANT_ALL" = 1 ] || { [ "$WANT_CLAUDE" = 0 ]; }; then
-      HOOK_FILES+=("cursor|project|$PWD/.cursor/hooks.json"); fi
+    if [ "$WANT_CLAUDE" = 1 ] || [ "$WANT_ALL" = 1 ] || { [ "$WANT_CURSOR" = 0 ] && [ "$WANT_CODEX" = 0 ] && [ "$WANT_GEMINI" = 0 ]; }; then
+      add_hook_file "claude|project|$PWD/.claude/settings.json"; fi
+    if [ "$WANT_CURSOR" = 1 ] || [ "$WANT_ALL" = 1 ] || { [ "$WANT_CLAUDE" = 0 ] && [ "$WANT_CODEX" = 0 ] && [ "$WANT_GEMINI" = 0 ]; }; then
+      add_hook_file "cursor|project|$PWD/.cursor/hooks.json"; fi
+    if [ "$WANT_CODEX" = 1 ] || [ "$WANT_ALL" = 1 ]; then
+      add_hook_file "codex|project|$PWD/.codex/hooks.json"; fi
+    if [ "$WANT_GEMINI" = 1 ] || [ "$WANT_ALL" = 1 ]; then
+      add_hook_file "gemini|project|$PWD/.gemini/settings.json"; fi
     explicit=1
   fi
-  if [ "$WANT_CLAUDE" = 1 ] || [ "$WANT_ALL" = 1 ]; then HOOK_FILES+=("claude|user|$HOME/.claude/settings.json"); explicit=1; fi
-  if [ "$WANT_CURSOR" = 1 ] || [ "$WANT_ALL" = 1 ]; then HOOK_FILES+=("cursor|user|$HOME/.cursor/hooks.json"); explicit=1; fi
+  if [ "$WANT_CLAUDE" = 1 ] || [ "$WANT_ALL" = 1 ]; then add_hook_file "claude|user|$HOME/.claude/settings.json"; explicit=1; fi
+  if [ "$WANT_CURSOR" = 1 ] || [ "$WANT_ALL" = 1 ]; then add_hook_file "cursor|user|$HOME/.cursor/hooks.json"; explicit=1; fi
+  if [ "$WANT_CODEX" = 1 ] || [ "$WANT_ALL" = 1 ]; then add_hook_file "codex|user|$HOME/.codex/hooks.json"; explicit=1; fi
+  if [ "$WANT_GEMINI" = 1 ] || [ "$WANT_ALL" = 1 ]; then add_hook_file "gemini|user|$HOME/.gemini/settings.json"; explicit=1; fi
   if [ "$explicit" = 0 ]; then
     local t
     for t in "${TARGETS[@]}"; do
-      [ "$t" = "$HOME/.claude/skills" ] && HOOK_FILES+=("claude|user|$HOME/.claude/settings.json")
-      [ "$t" = "$HOME/.cursor/skills" ] && HOOK_FILES+=("cursor|user|$HOME/.cursor/hooks.json")
+      [ "$t" = "$HOME/.claude/skills" ] && add_hook_file "claude|user|$HOME/.claude/settings.json"
+      [ "$t" = "$HOME/.cursor/skills" ] && add_hook_file "cursor|user|$HOME/.cursor/hooks.json"
     done
     if [ "${#HOOK_FILES[@]}" -eq 0 ] && [ "$UNINSTALL" = 1 ]; then
-      HOOK_FILES+=("claude|user|$HOME/.claude/settings.json" "cursor|user|$HOME/.cursor/hooks.json")
+      add_hook_file "claude|user|$HOME/.claude/settings.json"
+      add_hook_file "cursor|user|$HOME/.cursor/hooks.json"
     fi
+  fi
+  # On uninstall always sweep Codex/Gemini hook files too, so no stale entries survive
+  # (only agent-girlfriend's own entries are removed; missing files are skipped).
+  if [ "$UNINSTALL" = 1 ] && { [ "$WANT_ALL" = 1 ] || [ "$explicit" = 0 ] || [ "$PROJECT" = 1 ]; }; then
+    if [ "$PROJECT" = 1 ]; then
+      add_hook_file "codex|project|$PWD/.codex/hooks.json"
+      add_hook_file "gemini|project|$PWD/.gemini/settings.json"
+    else
+      add_hook_file "codex|user|$HOME/.codex/hooks.json"
+      add_hook_file "gemini|user|$HOME/.gemini/settings.json"
+    fi
+  fi
+}
+
+hook_skill_dir() {  # $1 = agent, $2 = scope
+  local agent="$1" scope="$2" cand
+  if [ "$scope" = project ]; then
+    for cand in "$PWD/.$agent/skills/$NAME" "$PWD/.agents/skills/$NAME"; do
+      [ -f "$cand/scripts/hook.py" ] && { echo "$cand"; return; }
+    done
+    case "$agent" in
+      codex|gemini) echo "$PWD/.agents/skills/$NAME" ;;
+      *) echo "$PWD/.$agent/skills/$NAME" ;;
+    esac
+  else
+    for cand in "$HOME/.$agent/skills/$NAME" "$HOME/.agents/skills/$NAME" "${FIRST_INSTALL:-}"; do
+      [ -n "$cand" ] && [ -f "$cand/scripts/hook.py" ] && { echo "$cand"; return; }
+    done
+    echo "$HOME/.$agent/skills/$NAME"
   fi
 }
 
@@ -150,7 +198,7 @@ run_hooks() {  # $1 = install|uninstall, $2 = hooks_config.py path
   for f in "${HOOK_FILES[@]:-}"; do
     [ -n "$f" ] || continue
     agent="${f%%|*}"; scope="$(echo "$f" | cut -d'|' -f2)"; path="${f##*|}"
-    if [ "$scope" = project ]; then skill="$PWD/.$agent/skills/$NAME"; else skill="$HOME/.$agent/skills/$NAME"; fi
+    skill="$(hook_skill_dir "$agent" "$scope")"
     cmd="\"$PY\" \"$skill/scripts/hook.py\" $agent"
     sl_cmd="\"$PY\" \"$skill/scripts/statusline.py\""
     if [ "$1" = uninstall ] && [ ! -f "$path" ]; then continue; fi
@@ -158,6 +206,9 @@ run_hooks() {  # $1 = install|uninstall, $2 = hooks_config.py path
       "$PY" "$cfg" "$1" --agent "$agent" --file "$path" --command "$cmd" --statusline-command "$sl_cmd" || true
     else
       "$PY" "$cfg" "$1" --agent "$agent" --file "$path" --command "$cmd" || true
+    fi
+    if [ "$agent" = codex ] && [ "$1" = install ] && [ -f "$path" ]; then
+      echo "  note      Codex: open Codex and run /hooks to review and trust the agent-girlfriend hooks."
     fi
   done
 }
@@ -235,7 +286,7 @@ if [ "$HOOKS" = 1 ]; then
   plan_hooks
   echo "Hooks & native status bar:"
   if [ "${#HOOK_FILES[@]}" -eq 0 ]; then
-    echo "  no Claude Code or Cursor target detected; run with --claude --hooks or --cursor --hooks"
+    echo "  no Claude Code, Cursor, Codex or Gemini target detected; run with --claude/--cursor/--codex/--gemini --hooks"
   else
     run_hooks install "$FIRST_INSTALL/scripts/hooks_config.py"
   fi
@@ -272,3 +323,6 @@ if [ "$HOOKS" != 1 ]; then
 fi
 echo
 echo "Building a family does not happen in 2 or 3 days."
+}
+
+main "$@"

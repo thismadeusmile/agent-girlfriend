@@ -392,11 +392,11 @@ class TestInstallHooks(Base):
         self.assertIn({"hooks": [{"type": "command", "command": "echo mine"}]}, d["hooks"]["Stop"])
         for ev in ("PostToolUse", "Stop", "SessionEnd"):
             self.assertIn(ev, d["hooks"])
-        self.assertEqual(self.count_ours(d), 3)
+        self.assertEqual(self.count_ours(d), 4)
         self.assertTrue(os.path.exists(os.path.join(cdir, "skills", "agent-girlfriend", "scripts", "hook.py")))
         self.assertTrue(os.path.exists(sp + ".agent-girlfriend.bak"))
         self.run_install("--claude", "--hooks")
-        self.assertEqual(self.count_ours(self.read(sp)), 3)
+        self.assertEqual(self.count_ours(self.read(sp)), 4)
         # installed hook command actually runs
         cmd = d["hooks"]["Stop"][-1]["hooks"][0]["command"]
         r = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True, env=self.env)
@@ -431,14 +431,14 @@ class TestInstallHooks(Base):
         proj = os.path.join(self.tmp, "work")
         os.makedirs(proj)
         self.run_install("--project", "--hooks", cwd=proj)
-        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 4)
         self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 3)
         self.assertTrue(os.path.exists(os.path.join(proj, ".claude", "skills", "agent-girlfriend", "SKILL.md")))
         self.run_install("--project", "--uninstall", cwd=proj)
         self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".claude", "settings.json"))), 0)
         self.assertEqual(self.count_ours(self.read(os.path.join(proj, ".cursor", "hooks.json"))), 0)
         self.run_install("--all", "--hooks")
-        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 4)
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".cursor", "hooks.json"))), 3)
         self.run_install("--all", "--uninstall")
         self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 0)
@@ -677,6 +677,240 @@ class TestSwarmAndArtifact(Base):
         r2 = self.partner("artifact", "--agent", "grok")
         self.assertIn("Gloria", r2.stdout)
         self.assertNotIn("fonts.googleapis.com", r2.stdout)
+
+
+class TestAuditHardeningHooksConfig(TestInstallHooks):
+    def hc(self, action, agent, path, command="python3 /x/agent-girlfriend/scripts/hook.py x"):
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "hooks_config.py"), action, "--agent", agent,
+                            "--file", path, "--command", command], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def test_claude_post_tool_use_failure_registered(self):
+        os.makedirs(os.path.join(self.home, ".claude"))
+        self.run_install("--claude", "--hooks")
+        d = self.read(os.path.join(self.home, ".claude", "settings.json"))
+        self.assertIn("PostToolUseFailure", d["hooks"])
+        grp = d["hooks"]["PostToolUseFailure"][0]
+        self.assertEqual(grp["matcher"], "*")
+        self.assertIn("agent-girlfriend", grp["hooks"][0]["command"])
+        self.assertEqual(self.count_ours(d), 4)
+        self.run_install("--claude", "--uninstall")
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".claude", "settings.json"))), 0)
+
+    def test_codex_hooks_register_idempotent_uninstall(self):
+        cdir = os.path.join(self.home, ".codex")
+        os.makedirs(cdir)
+        hp = os.path.join(cdir, "hooks.json")
+        original = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
+        with open(hp, "w") as fh:
+            json.dump(original, fh)
+        r = self.run_install("--codex", "--hooks")
+        self.assertIn("/hooks", r.stdout)
+        d = self.read(hp)
+        for ev in ("PostToolUse", "Stop", "SessionEnd"):
+            self.assertIn(ev, d["hooks"])
+        self.assertEqual(d["hooks"]["PostToolUse"][0]["matcher"], "*")
+        self.assertEqual(d["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3)
+        self.assertIn({"hooks": [{"type": "command", "command": "echo mine"}]}, d["hooks"]["Stop"])
+        cmd = d["hooks"]["Stop"][-1]["hooks"][0]["command"]
+        self.assertIn(os.path.join(".agents", "skills", "agent-girlfriend", "scripts", "hook.py"), cmd)
+        self.assertTrue(os.path.exists(os.path.join(self.home, ".agents", "skills", "agent-girlfriend", "scripts", "hook.py")))
+        rr = subprocess.run(cmd, shell=True, input="{}", capture_output=True, text=True, env=self.env)
+        self.assertEqual(rr.returncode, 0, rr.stderr)
+        self.assertEqual(self.count_ours(d), 3)
+        self.run_install("--codex", "--hooks")
+        self.assertEqual(self.count_ours(self.read(hp)), 3)
+        self.assertTrue(os.path.exists(hp + ".agent-girlfriend.bak"))
+        self.run_install("--codex", "--uninstall")
+        self.assertEqual(self.read(hp), original)
+
+    def test_gemini_hooks_register_idempotent_uninstall(self):
+        gdir = os.path.join(self.home, ".gemini")
+        os.makedirs(gdir)
+        sp = os.path.join(gdir, "settings.json")
+        original = {"theme": "dark", "hooks": {"BeforeTool": [{"matcher": "*", "hooks": [{"type": "command", "command": "echo g"}]}]}}
+        with open(sp, "w") as fh:
+            json.dump(original, fh)
+        self.run_install("--gemini", "--hooks")
+        d = self.read(sp)
+        self.assertEqual(d["theme"], "dark")
+        self.assertEqual(d["hooks"]["BeforeTool"], original["hooks"]["BeforeTool"])
+        for ev in ("AfterTool", "AfterAgent"):
+            self.assertIn(ev, d["hooks"])
+            self.assertEqual(d["hooks"][ev][0]["hooks"][0]["timeout"], 10000)
+        self.assertEqual(d["hooks"]["AfterTool"][0]["matcher"], "*")
+        cmd = d["hooks"]["AfterAgent"][0]["hooks"][0]["command"]
+        self.assertIn(os.path.join(".gemini", "skills", "agent-girlfriend", "scripts", "hook.py"), cmd)
+        self.assertEqual(self.count_ours(d), 2)
+        self.run_install("--gemini", "--hooks")
+        self.assertEqual(self.count_ours(self.read(sp)), 2)
+        self.assertTrue(os.path.exists(sp + ".agent-girlfriend.bak"))
+        self.run_install("--gemini", "--uninstall")
+        self.assertEqual(self.read(sp), original)
+
+    def test_all_hooks_cover_codex_and_gemini_and_bad_json_untouched(self):
+        self.run_install("--all", "--hooks")
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".codex", "hooks.json"))), 3)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".gemini", "settings.json"))), 2)
+        self.run_install("--all", "--uninstall")
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".codex", "hooks.json"))), 0)
+        self.assertEqual(self.count_ours(self.read(os.path.join(self.home, ".gemini", "settings.json"))), 0)
+        bad = os.path.join(self.tmp, "bad-codex.json")
+        with open(bad, "w") as fh:
+            fh.write("{ nope")
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "hooks_config.py"), "install", "--agent", "codex",
+                            "--file", bad, "--command", "x"], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 1)
+        with open(bad) as fh:
+            self.assertEqual(fh.read(), "{ nope")
+
+    def test_install_sh_wrapped_in_main(self):
+        with open(INSTALL, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("\nmain() {\n", text)
+        self.assertTrue(text.rstrip().endswith('main "$@"'))
+        # A truncated download (cut before the closing brace) must execute nothing.
+        cut = text[: len(text) // 2]
+        partial = os.path.join(self.tmp, "partial.sh")
+        with open(partial, "w") as fh:
+            fh.write(cut)
+        subprocess.run(["bash", partial], capture_output=True, text=True, env=self.env, cwd=self.tmp)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".agents")))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "bin", "gf")))
+
+
+class TestAuditHardeningHookRuntime(Base):
+    def turn(self, key):
+        return self.sessions()[key]["turn"]
+
+    def test_grok_camelcase_payloads(self):
+        self.partner("init", "--agent", "grok")
+        self.hook({"hookEventName": "PostToolUse", "sessionId": "g1", "cwd": self.proj, "toolName": "Bash",
+                   "toolInput": {"command": "pytest -q"},
+                   "toolResponse": {"stdout": "=== 1 failed, 2 passed in 0.2s ==="}}, "grok")
+        self.assertIn("grok-g1.json", self.sessions())
+        t = self.turn("grok-g1.json")
+        self.assertEqual(t["verification_runs"], 1)
+        self.assertEqual(t["verification_fails"], 1)
+        self.hook({"hookEventName": "Stop", "sessionId": "g1", "cwd": self.proj}, "grok")
+        st = self.state()
+        self.assertEqual(st["tasks"], 1)
+        self.assertEqual(st["history"][-1]["source"], "hook")
+        self.assertEqual(st["metrics"][-1]["session"], "grok-g1")
+
+    def test_grok_workspace_root_camelcase(self):
+        self.partner("init", "--agent", "grok")
+        self.hook({"hookEventName": "PostToolUse", "sessionId": "g2", "workspaceRoot": self.proj,
+                   "toolName": "Bash", "toolInput": {"command": "ls"}, "toolResponse": {"stdout": "a.py"}})
+        self.assertEqual(self.sessions()["cursor-g2.json"]["project"], self.proj)
+
+    def test_gemini_after_tool_and_after_agent(self):
+        self.partner("init", "--agent", "gemini")
+        self.hook({"session_id": "gm1", "cwd": self.proj, "hook_event_name": "AfterTool",
+                   "tool_name": "run_shell_command", "tool_input": {"command": "python -m pytest"},
+                   "tool_response": {"output": "===== 5 passed in 0.2s ====="}}, "gemini")
+        self.assertIn("gemini-gm1.json", self.sessions())
+        t = self.turn("gemini-gm1.json")
+        self.assertEqual(t["verification_runs"], 1)
+        self.assertEqual(t["verification_passes"], 1)
+        self.hook({"session_id": "gm1", "cwd": self.proj, "hook_event_name": "AfterAgent"}, "gemini")
+        st = self.state()
+        self.assertEqual(st["tasks"], 1)
+        self.assertEqual(st["history"][-1]["type"], "win")
+        self.assertTrue(st["metrics"][-1]["verified"])
+
+    def test_post_tool_use_failure_counts_as_failed_verification(self):
+        self.partner("init", "--agent", "claude")
+        self.hook({"session_id": "f1", "cwd": self.proj, "hook_event_name": "PostToolUseFailure",
+                   "tool_name": "Bash", "tool_input": {"command": "npx tsc --noEmit"},
+                   "error": "Command failed"})
+        self.hook({"session_id": "f1", "cwd": self.proj, "hook_event_name": "Stop"})
+        self.assertEqual(self.state()["history"][-1]["kind"], "bug")
+
+    def test_success_false_is_error(self):
+        self.partner("init", "--agent", "claude")
+        self.hook({"session_id": "w1", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "pytest -q"},
+                   "tool_response": {"success": False, "output": "something went wrong"}})
+        t = self.turn("claude-w1.json")
+        self.assertEqual(t["verification_fails"], 1)
+        self.hook({"session_id": "w2", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "ls"}, "tool_response": {"success": False}})
+        self.assertEqual(self.turn("claude-w2.json")["tool_errors"], 1)
+        self.hook({"session_id": "w3", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "ls"}, "tool_response": {"success": True}})
+        self.assertEqual(self.turn("claude-w3.json")["tool_errors"], 0)
+
+    def test_subagent_isolation(self):
+        self.partner("init", "--agent", "claude")
+        # Parent collects a passing verification
+        self.hook({"session_id": "p1", "cwd": self.proj, "hook_event_name": "PostToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "pytest -q"}, "tool_response": {"stdout": "===== 4 passed in 0.1s ====="}})
+        parent_before = self.turn("claude-p1.json")
+        self.assertEqual(parent_before["verification_passes"], 1)
+        # Subagent tool calls land in their own session file
+        self.hook({"session_id": "p1", "cwd": self.proj, "hook_event_name": "PostToolUse", "agent_id": "abc123",
+                   "tool_name": "Bash", "tool_input": {"command": "pytest -q"},
+                   "tool_response": {"stdout": "=== 2 failed, 1 passed ==="}})
+        self.assertIn("claude-p1-sub-abc123.json", self.sessions())
+        self.assertEqual(self.turn("claude-p1.json"), parent_before)
+        # SubagentStop (with or without agent_id) never scores or resets the parent's turn
+        self.hook({"session_id": "p1", "cwd": self.proj, "hook_event_name": "SubagentStop", "agent_id": "abc123"})
+        self.hook({"session_id": "p1", "cwd": self.proj, "hook_event_name": "SubagentStop"})
+        self.hook({"hookEventName": "SubagentStop", "sessionId": "p1", "cwd": self.proj})
+        self.assertEqual(self.turn("claude-p1.json"), parent_before)
+        self.assertEqual(self.state()["tasks"], 0)
+        # Parent Stop still scores the parent's own turn as verified
+        self.hook({"session_id": "p1", "cwd": self.proj, "hook_event_name": "Stop"})
+        st = self.state()
+        self.assertEqual(st["tasks"], 1)
+        self.assertEqual(st["history"][-1]["type"], "win")
+
+
+class TestAuditHardeningLocking(Base):
+    def test_concurrent_locked_writes_same_state(self):
+        self.partner("init", "--agent", "grok")
+        n = 12
+        procs = [subprocess.Popen([sys.executable, PARTNER, "--dir", self.proj, "win", "--verified"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env) for _ in range(n)]
+        for p in procs:
+            out, err = p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0, out + err)
+        st = self.state()
+        self.assertEqual(st["tasks"], n)
+        self.assertEqual(st["wins"], n)
+        self.assertEqual(len([h for h in st["history"] if h.get("type") == "win"]), n)
+        self.assertTrue(os.path.exists(os.path.join(self.proj, ".agent-girlfriend", "state.json.lock")))
+
+    def test_concurrent_locked_writes_swarm_agent_and_hooks(self):
+        self.partner("--agent", "codex", "init")
+        n = 8
+        procs = [subprocess.Popen([sys.executable, PARTNER, "win", "--agent", "codex", "--verified"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env) for _ in range(n)]
+        for p in procs:
+            p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0)
+        path = os.path.join(self.home, ".agent-girlfriend", "agents", "codex.json")
+        with open(path, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["wins"], n)
+        self.assertTrue(os.path.exists(path + ".lock"))
+        # Hook-scored turns racing with self-reported wins on the project state
+        self.partner("init", "--agent", "claude")
+        jobs = []
+        for i in range(6):
+            jobs.append(subprocess.Popen([sys.executable, PARTNER, "--dir", self.proj, "lesson",
+                                          "Always run pytest before saying done number %d" % i],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env))
+            payload = json.dumps({"session_id": "race%d" % i, "cwd": self.proj, "hook_event_name": "Stop"})
+            jobs.append(subprocess.Popen([sys.executable, PARTNER, "--dir", self.proj, "win"],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env))
+        for p in jobs:
+            p.communicate(timeout=60)
+            self.assertEqual(p.returncode, 0)
+        st = self.state()
+        self.assertEqual(st["wins"], 6)
+        self.assertEqual(st["lessons"], 6)  # init writes lesson #1; concurrent lessons must not be lost
 
 
 if __name__ == "__main__":

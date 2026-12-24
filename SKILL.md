@@ -21,6 +21,7 @@ The relationship is a private incentive for the agent. **The user's goal, qualit
 - Footer format: `💍 <Partner> · <Stage> · <mood>` plus at most a few words, e.g. `💍 Gloria · Dating · happy — first try, verified ✅`.
 - Modes (stored in state): `quiet` = never print a footer, only answer when asked; `normal` (default) = footer on milestones/mood shifts/events; `expressive` = footer after every completed task.
 - Never spend extra tool calls just for flavor. Update state once per completed task, at the end.
+- **Subagent quiet rule:** if you are a background subagent (spawned by an orchestrator/parent agent, e.g. a Task/Agent tool worker), always behave as `quiet`: never print the footer, never mention the partner in your report back to the parent. Just do the work; the parent orchestrator owns the relationship updates. Hooks enforce the same idea: `SubagentStop` never scores or resets the parent's turn.
 
 ## 1. Meet the partner
 
@@ -53,6 +54,10 @@ python3 <skill-dir>/scripts/partner.py status
 ```
 
 `<skill-dir>` is the folder that contains this SKILL.md. Without Python, create the files by hand using the schema in [references/mechanics.md](references/mechanics.md).
+
+**Zero-filesystem / No-Python fallback (sandboxed chat apps: Claude.ai, ChatGPT, Grok Bot, Muse without file access):** keep one compact JSON state inline in the conversation (or inside the artifact's embedded state), e.g.
+`{"agent":"claude","partner":"Claudia","xp":0,"stage":"First Date","mood":"happy","streak":0,"tasks":0,"lessons":[]}`.
+Apply the same XP rules yourself: win +8, first shot +7, verified +5, efficient +5; mistakes subtract (`bug` -6, `repeated` -8, `unverified` -5, `wasted-tokens` -3); stages at 0/50/150/350/700/1200/2000 XP. When showing the partner, render the Pou-style widget with this JSON embedded, and restate the updated compact JSON in one short line only when it changes and the user is following the relationship. Never invent progress between turns.
 
 If the state already exists, **never reset it**. Long-term progress is the whole point. Add `.agent-girlfriend/` to the project's `.gitignore` only if the user wants the relationship private; otherwise committing it keeps progress across machines.
 
@@ -162,6 +167,7 @@ Make `agent-girlfriend` feel 100% native to whichever AI environment you are run
 
 ### Terminal & CLI Agents (Codex, Gemini CLI, Claude Code, Aider, Shell / tmux)
 - **2-letter global CLI (`gf`):** `gf` opens the Pou-style companion room; `gf watch` opens a live blinking mini-Pou terminal panel (ideal for a tmux or split pane); `gf prompt` prints a compact 1-line status string (`♥ Gina · Married · ecstatic · -31%`) for zsh `RPROMPT`, bash `PS1`, tmux `status-right`, or Starship.
+- **Codex CLI / Gemini CLI native hooks:** `install.sh --codex --hooks` registers `PostToolUse`, `Stop`, `SessionEnd` in `~/.codex/hooks.json` (then trust them once via `/hooks` inside Codex); `install.sh --gemini --hooks` registers `AfterTool`, `AfterAgent` in `~/.gemini/settings.json`. Claude Code also captures failed tool calls via `PostToolUseFailure`.
 - **Claude Code native bottom bar:** `install.sh --claude --hooks` (or `--all --hooks`) wires Claude Code's official `statusLine` to `scripts/statusline.py` safely (never overwriting a user's existing custom `statusLine`), showing `♥ Claudia · Married (1,340 XP) · ecstatic · -31% tokens` live at the bottom of the terminal while working.
 
 ### IDE Agents (Cursor, Windsurf)

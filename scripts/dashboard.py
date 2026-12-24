@@ -199,7 +199,7 @@ TEMPLATE = r'''<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>agent-girlfriend</title>
 <!-- Zero external network requests: works offline & inside AI Artifacts/Pages/Canvas -->
 <style>
@@ -233,7 +233,7 @@ html,body{
 
 /* Full-screen cozy game viewport */
 .game-shell{
-  position:relative;width:100vw;height:100vh;overflow:hidden;
+  position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;
   display:flex;flex-direction:column;justify-content:space-between;
   background:linear-gradient(180deg, var(--wall-top) 0%, var(--wall-mid) 56%, var(--wall-bot) 100%);
   transition:background 0.8s ease;
@@ -743,6 +743,33 @@ html,body{
   .dock-btn{padding:11px 15px;font-size:13.5px;}
   .stat-grid{grid-template-columns:1fr 1fr;}
   .intro-bubble{white-space:normal;max-width:170px;text-align:center;font-size:13px;}
+}
+
+/* Short artifact side-panes (e.g. 480x420): compact HUD/dock, smaller characters, no overlap */
+@media (max-height:520px){
+  .top-hud{padding:6px 8px 2px;gap:6px;flex-wrap:nowrap;}
+  .hud-pill{padding:4px 9px;gap:6px;border-width:1.5px;}
+  .pill-icon{transform:scale(0.8);}
+  .pill-label{font-size:9px;}
+  .pill-val{font-size:12px;}
+  .xp-track{width:40px;}
+  .xp-num{font-size:10px;}
+  .view-switch{padding:2px;}
+  .view-tab{padding:4px 9px;font-size:11px;}
+  .stage-area{padding:0 10px 4px;justify-content:center;}
+  .speech-wrap{margin-bottom:8px;min-height:0;}
+  .speech-bubble{font-size:12.5px;padding:6px 12px;border-radius:16px;}
+  .speech-bubble::after{width:12px;height:12px;bottom:-7px;}
+  .characters-stage{padding:2px 8px 0;}
+  .couple-group{gap:clamp(16px, 4vw, 36px);}
+  .char-svg{width:clamp(72px, 30vh, 130px);}
+  .babies-row{display:none;}
+  .couple-plate{margin-top:2px;font-size:11.5px;padding:3px 10px;}
+  .bottom-dock{padding:4px 8px 8px;gap:6px;}
+  .dock-btn{padding:7px 11px;font-size:12px;border-radius:14px;gap:5px;box-shadow:0 3px 0 #DFD3EC, 0 6px 12px rgba(72,49,108,0.10);}
+  .swarm-area{padding:4px 10px 8px;}
+  .swarm-banner{margin-bottom:8px;padding:6px 12px;font-size:12px;}
+  .intro-bubble{font-size:12px;padding:6px 10px;}
 }
 
 /* View switcher pill (Couple / Swarm) */

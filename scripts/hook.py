@@ -5,8 +5,14 @@ Reads one hook event as JSON on stdin and ALWAYS exits 0, so it can never block
 or break an agent session.
 
 Supported events
-  Claude Code : PostToolUse, PostToolUseFailure, Stop, SessionEnd
+  Claude Code : PostToolUse, PostToolUseFailure, Stop, SessionEnd, SubagentStop
+  Codex CLI   : PostToolUse, Stop, SessionEnd (Claude-style payloads)
   Cursor      : afterShellExecution, afterFileEdit, postToolUse, postToolUseFailure, stop
+  Gemini CLI  : AfterTool, AfterAgent
+  Grok Build  : camelCase stdin keys (hookEventName, sessionId, toolName, ...) are accepted too
+
+Subagents are isolated: when agent_id is present, it becomes part of the session key, and
+SubagentStop never scores or resets the parent session's active turn.
 
 Tool events append verified signals (tool errors, repeated errors, verification runs
 such as pytest / jest / cargo test / tsc / ruff ..., file edits) to a lightweight
@@ -41,8 +47,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 TOOL_EVENTS = {"posttooluse", "posttoolusefailure", "aftershellexecution", "afterfileedit",
-               "aftermcpexecution"}
-END_EVENTS = {"stop", "sessionend", "subagentstop"}
+               "aftermcpexecution", "aftertool"}
+END_EVENTS = {"stop", "sessionend", "subagentstop", "afteragent"}
+
+# camelCase keys used by Grok Build (and some other hosts) -> canonical snake_case keys.
+CAMEL_KEYS = {
+    "hookEventName": "hook_event_name",
+    "sessionId": "session_id",
+    "conversationId": "conversation_id",
+    "toolName": "tool_name",
+    "toolInput": "tool_input",
+    "toolResponse": "tool_response",
+    "toolOutput": "tool_output",
+    "transcriptPath": "transcript_path",
+    "workspaceRoot": "workspace_root",
+    "workspaceRoots": "workspace_roots",
+    "agentId": "agent_id",
+    "agentType": "agent_type",
+    "errorMessage": "error_message",
+    "filePath": "file_path",
+    "stopHookActive": "stop_hook_active",
+    "cursorVersion": "cursor_version",
+}
 SESSION_TTL_DAYS = 14
 MAX_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 
@@ -127,6 +153,19 @@ def debug(exc):
 
 # ---- payload helpers -------------------------------------------------------------------
 
+def normalize_payload(payload):
+    """Accept camelCase stdin keys alongside snake_case (snake_case wins if both exist)."""
+    if not isinstance(payload, dict):
+        return payload
+    out = dict(payload)
+    for camel, snake in CAMEL_KEYS.items():
+        if camel in out and snake not in out:
+            out[snake] = out[camel]
+    root = out.get("workspace_root")
+    if root and not out.get("workspace_roots"):
+        out["workspace_roots"] = [root] if isinstance(root, str) else root
+    return out
+
 def detect_event(payload, argv):
     name = str(payload.get("hook_event_name") or "").strip()
     if not name:
@@ -147,6 +186,8 @@ def detect_event(payload, argv):
 
 
 def detect_agent(payload, event):
+    if event in ("aftertool", "afteragent"):
+        return "gemini"
     if payload.get("conversation_id") or payload.get("cursor_version") or "workspace_roots" in payload:
         return "cursor"
     if payload.get("session_id") and (payload.get("transcript_path") or "cwd" in payload):
@@ -184,7 +225,12 @@ def session_key(payload, agent, proj):
     if not sid:
         sid = "proj-" + hashlib.sha1(os.path.abspath(proj).encode("utf-8")).hexdigest()[:12]
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(sid))[:80]
-    return agent + "-" + safe
+    key = agent + "-" + safe
+    sub = payload.get("agent_id")
+    if sub:
+        # Subagent events get their own session file so they never touch the parent's turn.
+        key += "-sub-" + re.sub(r"[^A-Za-z0-9_.-]", "_", str(sub))[:60]
+    return key
 
 
 def session_path(key):
@@ -306,6 +352,8 @@ def _flag_error(obj, depth=0):
         v = obj.get(k)
         if v is True or (k == "error" and isinstance(v, str) and v.strip()):
             return True
+    if obj.get("success") is False:  # Devin / Windsurf style failure payloads
+        return True
     if obj.get("interrupted") is True:
         return True
     return False
@@ -342,7 +390,8 @@ def extract_tool(payload, event):
     code = _find_exit_code(resp)
     if code is None:
         code = _find_exit_code({k: payload.get(k) for k in ("exit_code", "exitCode")})
-    is_error = _flag_error(resp) or ev == "posttoolusefailure" or bool(payload.get("error_message"))
+    is_error = (_flag_error(resp) or ev == "posttoolusefailure" or bool(payload.get("error_message"))
+                or payload.get("success") is False)
     lname = name.lower()
     if lname in ("write", "edit", "multiedit", "notebookedit") or lname.endswith("edit"):
         kind = "edit"
@@ -615,9 +664,12 @@ def handle_end(sess, payload, agent, proj, event):
 def process(payload, argv):
     if not isinstance(payload, dict):
         return
+    payload = normalize_payload(payload)
     event = detect_event(payload, argv)
     ev = event.lower()
     agent = detect_agent(payload, ev)
+    if len(argv) > 0 and argv[-1].lower() in ("claude", "codex", "cursor", "gemini", "grok"):
+        agent = argv[-1].lower()  # explicit host label added by the installer
     proj = project_dir(payload)
     key = session_key(payload, agent, proj)
     with SessionLock(key):
@@ -626,7 +678,9 @@ def process(payload, argv):
         sess["last_event"] = event
         if payload.get("transcript_path"):
             sess["transcript_path"] = payload.get("transcript_path")
-        if ev in TOOL_EVENTS:
+        if ev == "subagentstop":
+            pass  # SubagentStop never scores, and never resets the parent's active turn
+        elif ev in TOOL_EVENTS:
             handle_tool(sess, payload, event)
         elif ev in END_EVENTS:
             if ev == "stop" and str(payload.get("status", "completed")).lower() == "aborted":
