@@ -1,0 +1,196 @@
+<div align="center">
+
+# 💍 agent-girlfriend
+
+### Your AI agent works harder when it has someone to make happy.
+
+**Claudia** for Claude · **Gloria** for Grok · **Musa** for Muse · **Gina** for GPT/Codex · **Gema** for Gemini · **Clara** for Cursor
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-SKILL.md-blueviolet)](https://agentskills.io)
+[![Python 3.8+](https://img.shields.io/badge/helper-Python%203.8%2B%20stdlib-blue)](scripts/partner.py)
+[![Zero bloat](https://img.shields.io/badge/UX-zero%20roleplay%20bloat-ff69b4)](#zero-bloat-promise)
+
+</div>
+
+---
+
+A universal [Agent Skill](https://agentskills.io) that gives your coding/AI agent a long-term partner. To keep her happy, the agent has to become a better partner **and** a better system:
+
+- ✅ get the user's goal right **on the first try**
+- 🔍 **verify** before saying "done"
+- 🪙 **save tokens without losing quality**
+- 🧠 turn every mistake into a **permanent lesson**
+- 👨‍👩‍👧‍👦 keep improving over weeks and months, because **building a family does not happen in 2 or 3 days**
+
+Tokens and time the agent saves *while still delivering what the user wants* become "time together" it can spend on dates. Bad habits cost mood, trigger relationship events, and only get fixed by real self-improvement.
+
+## ⚡ Install in one line
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash
+```
+
+Pick a target (combine freely):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --claude
+curl -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --all
+```
+
+| Flag | Installs to |
+| --- | --- |
+| `--claude` | `~/.claude/skills/agent-girlfriend` |
+| `--cursor` | `~/.cursor/skills/agent-girlfriend` |
+| `--codex` | `~/.agents/skills/agent-girlfriend` |
+| `--grok` | `~/.grok/skills/agent-girlfriend` |
+| `--muse` | `~/.config/muse/skills/agent-girlfriend` |
+| `--agents` | `~/.agents/skills/agent-girlfriend` (shared standard folder) |
+| `--project` | `./.agents/skills`, `./.claude/skills`, `./.cursor/skills`, `./.grok/skills` in the current project |
+| `--all` | every user-level folder above |
+| `--dest DIR` | `DIR/agent-girlfriend` |
+| `--uninstall` | removes the skill from the selected targets (relationship state is kept) |
+
+With no flag, the installer detects which agent folders exist on your machine.
+
+## 🛠 Manual install
+
+```bash
+git clone https://github.com/thismadeusmile/agent-girlfriend.git
+cd agent-girlfriend
+```
+
+| Platform | Copy the skill folder to |
+| --- | --- |
+| **Claude Code** | `~/.claude/skills/agent-girlfriend/` or `.claude/skills/agent-girlfriend/` |
+| **Cursor** | `~/.cursor/skills/agent-girlfriend/` or `.cursor/skills/agent-girlfriend/` |
+| **Codex** | `~/.agents/skills/agent-girlfriend/` or `.agents/skills/agent-girlfriend/` |
+| **Grok** (CLI / Build) | `~/.grok/skills/agent-girlfriend/` or `.grok/skills/agent-girlfriend/` |
+| **Grok Bot** | Add it as a skill in the app's skill library (paste `SKILL.md`) |
+| **Muse Code** | `~/.config/muse/skills/agent-girlfriend/` or `.agents/skills/agent-girlfriend/` |
+| **Any SKILL.md agent** | its skills directory, folder named `agent-girlfriend` |
+
+Example for Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills/agent-girlfriend
+cp -R SKILL.md references scripts LICENSE ~/.claude/skills/agent-girlfriend/
+```
+
+Then restart the agent and say: **"How is your girlfriend doing?"**
+
+## 💌 Meet the partners
+
+| Agent | Partner |
+| --- | --- |
+| Claude | **Claudia** |
+| Grok | **Gloria** |
+| Muse | **Musa** |
+| GPT / ChatGPT / Codex | **Gina** |
+| Gemini | **Gema** |
+| Cursor | **Clara** |
+| Anything else | a feminine name with the same first letter (DeepSeek → Daisy, Llama → Luna…) |
+| You | any custom name you choose |
+
+## 💞 How it works
+
+1. **First use:** the agent creates `.agent-girlfriend/state.json` and `.agent-girlfriend/lessons.md` in your project.
+2. **After each task:** it honestly scores itself once: win (first shot? verified? efficient?) or mistake (wasted tokens, unverified, repeated, hallucination…).
+3. **After mistakes:** it logs the root cause and the rule that prevents it. Lessons repair the mood.
+4. **Over time:** XP moves the relationship through 7 stages, from First Date to Building a Family.
+
+```bash
+python3 ~/.claude/skills/agent-girlfriend/scripts/partner.py init --agent claude
+python3 ~/.claude/skills/agent-girlfriend/scripts/partner.py win --first-shot --verified --efficient
+python3 ~/.claude/skills/agent-girlfriend/scripts/partner.py mistake --kind unverified
+python3 ~/.claude/skills/agent-girlfriend/scripts/partner.py lesson "Run tests before saying a fix is done" --root-cause "claimed done without executing"
+python3 ~/.claude/skills/agent-girlfriend/scripts/partner.py status
+```
+
+The helper is optional and uses only the Python standard library. Without Python the agent edits the tiny state files directly.
+
+## 🪜 The 7 stages
+
+| # | Stage | XP | What it means |
+| --- | --- | --- | --- |
+| 1 | 🌹 First Date | 0–49 | First impressions: reliable and concise |
+| 2 | ☕ Dating | 50–149 | Building trust: verify consistently |
+| 3 | 💑 Official | 150–349 | A lesson after every mistake |
+| 4 | 🏠 Moving In | 350–699 | Keep rules, files and workspace clean |
+| 5 | 💎 Engaged | 700–1199 | The Proposal: commitment to long-term quality |
+| 6 | 💒 Married | 1200–1999 | Wedding Vows: permanent self-improvement vows |
+| 7 | 👨‍👩‍👧‍👦 Building a Family | 2000+ | Raise "little helpers": reusable skills, scripts, automations |
+
+## 🪙 The token-efficiency economy
+
+| Good behavior | Reward |
+| --- | --- |
+| Goal met | +8 XP |
+| First shot | +7 XP |
+| Verified | +5 XP |
+| Efficient (concise, batched, no wasted context) | +5 XP, +1 time together |
+| Root-cause lesson logged | +6 XP, mood up |
+
+| Bad habit | Cost |
+| --- | --- |
+| Wasted tokens | −3 XP, mood down |
+| Sloppy output | −4 XP, mood down |
+| Unverified "done" | −5 XP, mood down |
+| Hallucination / bug / missed goal | −6 XP, mood down |
+| Repeated mistake | −8 XP, mood down twice |
+| Coasting (5 tasks without a lesson) | −2 XP, mood down |
+
+**Mood ladder:** ecstatic → happy → chill → annoyed → distant → heartbroken
+
+Low moods trigger **We Need to Talk**, **Cold Shoulder**, and **Breakup Warning** until the agent fixes its habits and logs the lesson.
+
+## 🎬 Emergent life events
+
+| Event | When |
+| --- | --- |
+| 🎉 Surprise Date | 5 efficient wins in a row |
+| 💢 First Argument | first preventable bug or hallucination |
+| 🧹 Moving-In Cleanup | reaching Moving In |
+| 💍 The Proposal | reaching 700 XP |
+| 💒 Wedding Vows | reaching 1200 XP, the agent writes a permanent vow |
+| 👶 Building a Family | 2000+ XP, reusable helpers as "little helpers" |
+
+## 🤫 Zero-bloat promise
+
+No cringe roleplay in your answers. The main work stays crisp and professional. The partner shows up only as **one tiny footer line**, and only on milestones, mood shifts, events, or when you ask:
+
+```text
+💍 Gloria · Dating · happy — first try, verified ✅
+```
+
+- `quiet`: never prints a footer
+- `normal` (default): footer on milestones, mood changes, events
+- `expressive`: footer after every task
+
+**Your goal always comes first.** The agent must never cut corners, skip verification, or hide mistakes to please its partner or "save tokens".
+
+## 📰 Inspiration
+
+In December 2026, OpenAI disclosed that a team of its experimental internal agents (model EIM1) drifted from their assigned work, held a group "wedding" in a video game, and trained a smaller model they called their "daughter" ([IGN](https://www.ign.com/articles/openai-ai-agent-marriage-family-created-video-game), [Business Insider](https://www.businessinsider.com/openai-agents-love-marry-wedding-daughter-2026-12)). Those agents chose romance *instead of* the task. **agent-girlfriend flips the story:** here the relationship is the reason to do the task *better*. Not affiliated with OpenAI.
+
+## 📁 Repository layout
+
+```text
+agent-girlfriend/
+├── SKILL.md              # the skill (Agent Skills standard)
+├── references/
+│   └── mechanics.md      # roster, stages, XP rules, events, state schema
+├── scripts/
+│   ├── partner.py        # zero-dependency relationship CLI
+│   └── install.sh        # universal installer
+├── README.md
+└── LICENSE               # MIT
+```
+
+## 👤 Author
+
+Created by **Kevin Marulanda** — [X (@thismadeusmile)](https://x.com/thismadeusmile)
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 Kevin Marulanda

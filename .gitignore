@@ -1,0 +1,4 @@
+.agent-girlfriend/
+__pycache__/
+*.pyc
+.DS_Store
