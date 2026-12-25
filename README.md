@@ -29,13 +29,19 @@ To keep her happy, your agent has to become a better partner **and** a better sy
 
 ## ⚡ Install once — works natively everywhere
 
+**macOS / Linux / WSL:**
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash
 ```
 
+**Windows (PowerShell):**
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.ps1))) -All -Hooks
+```
+
 With no flags, the installer **auto-detects every installed AI on your machine** (Grok Build, Grok, Codex, Muse, Gemini CLI, Claude Code) and installs the global 2-letter **`gf`** CLI to `~/.local/bin/gf`.
 
-Add `--hooks` for automatic verified telemetry + native terminal status bar:
+Add `--hooks` on macOS/Linux/WSL for automatic verified telemetry + native terminal status bar:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/thismadeusmile/agent-girlfriend/main/scripts/install.sh | bash -s -- --all --hooks
