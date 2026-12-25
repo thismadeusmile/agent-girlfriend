@@ -148,6 +148,13 @@ try {
         }
         if (Test-Path (Join-Path $Src "references")) { Copy-Item -Recurse -Force (Join-Path $Src "references") $dest }
         if (Test-Path (Join-Path $Src "scripts"))    { Copy-Item -Recurse -Force (Join-Path $Src "scripts") $dest }
+        if (Test-Path (Join-Path $Src "assets\avatars")) {
+          $avDest = Join-Path $dest "assets"
+          New-Item -ItemType Directory -Force -Path $avDest | Out-Null
+          $oldAv = Join-Path $avDest "avatars"
+          if (Test-Path $oldAv) { Remove-Item -Recurse -Force $oldAv }
+          Copy-Item -Recurse -Force (Join-Path $Src "assets\avatars") $avDest
+        }
         Get-ChildItem -Path $dest -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq "__pycache__" -or $_.Extension -eq ".pyc" } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         if (-not $FirstInstall) { $FirstInstall = $dest }
         Write-Host "  installed  $dest"

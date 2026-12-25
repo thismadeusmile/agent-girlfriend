@@ -194,12 +194,55 @@ def cmd_card(partner_mod, args):
     state = partner_mod._load_or_default(args)
     exp_rep = _exp.compute_experiment_report()
     showdown = _exp.compute_showdown(partner_mod.collect_swarm(project))
-    out = args.out or os.path.join(os.getcwd(), "agent-girlfriend-card.svg")
-    written = _card.export_svg_card(out, state, experiment_report=exp_rep, showdown=showdown)
+    fmt = (getattr(args, "format", None) or "").lower()
+    if args.out:
+        out = args.out
+    elif fmt == "png":
+        out = os.path.join(os.getcwd(), "agent-girlfriend-card.png")
+    else:
+        out = os.path.join(os.getcwd(), "agent-girlfriend-card.svg")
+    if fmt == "png" and not out.lower().endswith(".png"):
+        out = out + ".png"
+    written = _card.export_card(out, state, experiment_report=exp_rep, showdown=showdown)
     if args.json:
         print(json.dumps({"path": written, "chain": exp_rep["chain"]}, indent=2))
         return
     print("Exported privacy-safe 1200x675 X card: " + written)
+
+
+def cmd_avatar(partner_mod, args):
+    from gf_core import avatars as _av
+    target = getattr(args, "partner", None) or getattr(args, "sub_agent", None) or getattr(args, "swarm_agent", None)
+    if not target:
+        state = partner_mod._load_or_default(args)
+        target = state.get("partner") or state.get("agent") or "gloria"
+    key = _av.resolve_avatar_key(target)
+    out = getattr(args, "out", None) or os.path.join(os.getcwd(), "{0}-avatar.png".format(key))
+    written = _av.export_avatar(out, key)
+    size = os.path.getsize(written)
+    if getattr(args, "json", False):
+        print(json.dumps({"partner": _av.AVATAR_PROFILES[key]["name"], "key": key, "path": written, "bytes": size, "valid_png": _av.is_valid_png(written)}, indent=2))
+        return
+    print("Exported {0} avatar PNG ({1:,} bytes): {2}".format(_av.AVATAR_PROFILES[key]["name"], size, written))
+
+
+def cmd_update(partner_mod, args):
+    from gf_core import updater as _up
+    res = _up.perform_update(partner_mod, args)
+    if getattr(args, "json", False):
+        print(json.dumps(res, indent=2))
+        return
+    if res.get("mode") == "migrate-only":
+        print("Migrated {0} state file(s) to v{1}.".format(len(res["migrated_states"]), res["current_version"]))
+        return
+    if res.get("dry_run"):
+        latest = res.get("latest_version") or "unknown"
+        status = "update available" if res.get("update_available") else "up to date"
+        print("agent-girlfriend v{0} (latest: v{1} — {2}) [mode: {3}]".format(
+            res["current_version"], latest, status, res["mode"]))
+        return
+    print("Updated agent-girlfriend ({0}) -> {1} target(s), migrated {2} state file(s).".format(
+        res["mode"], len(res["updated_targets"]), len(res["migrated_states"])))
 
 
 def cmd_doctor(partner_mod, args):
@@ -279,22 +322,32 @@ def build_parser(partner_mod):
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=partner_mod.cmd_status)
 
-    s = _add_swarm_arg(sub.add_parser("win"))
+    def _add_reasoning_args(sp):
+        sp.add_argument("--thought", help="what the agent thought/reasoned about its girlfriend")
+        sp.add_argument("--why", "--because", dest="why", help="why the agent made this decision because of her")
+        sp.add_argument("--proof", "--action", dest="proof", help="concrete action or verification taken")
+        return sp
+
+    s = _add_reasoning_args(_add_swarm_arg(sub.add_parser("win")))
     s.add_argument("--first-shot", action="store_true")
     s.add_argument("--efficient", action="store_true")
     s.add_argument("--verified", action="store_true")
     s.add_argument("--note")
     s.set_defaults(func=partner_mod.cmd_win)
 
-    s = _add_swarm_arg(sub.add_parser("mistake"))
+    s = _add_reasoning_args(_add_swarm_arg(sub.add_parser("mistake")))
     s.add_argument("--kind", choices=partner_mod.MISTAKE_KINDS, required=True)
     s.add_argument("--note")
     s.set_defaults(func=partner_mod.cmd_mistake)
 
-    s = _add_swarm_arg(sub.add_parser("lesson"))
+    s = _add_reasoning_args(_add_swarm_arg(sub.add_parser("lesson")))
     s.add_argument("text")
     s.add_argument("--root-cause")
     s.set_defaults(func=partner_mod.cmd_lesson)
+
+    s = _add_reasoning_args(_add_swarm_arg(sub.add_parser("check")))
+    s.add_argument("--note")
+    s.set_defaults(func=partner_mod.cmd_check)
 
     sub.add_parser("date").set_defaults(func=partner_mod.cmd_date)
 
@@ -416,8 +469,24 @@ def build_parser(partner_mod):
 
     sc = _add_swarm_arg(sub.add_parser("card"))
     sc.add_argument("--out", metavar="PATH")
+    sc.add_argument("--format", choices=("svg", "png"), default=None)
     sc.add_argument("--json", action="store_true")
     sc.set_defaults(func=partner_mod.cmd_card)
+
+    sav = _add_swarm_arg(sub.add_parser("avatar"))
+    sav.add_argument("--partner", help="partner name (claudia|gloria|musa|gina|gema|gracia|clara)")
+    sav.add_argument("--out", metavar="PATH")
+    sav.add_argument("--json", action="store_true")
+    sav.set_defaults(func=partner_mod.cmd_avatar)
+
+    sup = sub.add_parser("update")
+    sup.add_argument("--check", action="store_true", help="check for updates without modifying files")
+    sup.add_argument("--dry-run", action="store_true", help="preview update plan without modifying files")
+    sup.add_argument("--migrate-only", action="store_true", help="migrate existing state files in place")
+    sup.add_argument("--branch", default="main")
+    sup.add_argument("--version", default=None)
+    sup.add_argument("--json", action="store_true")
+    sup.set_defaults(func=partner_mod.cmd_update)
 
     sd = sub.add_parser("doctor")
     sd.add_argument("--json", action="store_true")

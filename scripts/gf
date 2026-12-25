@@ -75,7 +75,9 @@ gf - agent-girlfriend v3 CLI (Grok Build · Claude · Codex · Gemini · Muse)
   gf experiment start|status|report|stop|verify  Scientific Switchback A/B + SHA-256 ledger
   gf showdown [--json]      Hook-verified Multi-Model Showdown leaderboard
   gf arena PROMPT --models  Head-to-head isolated git worktree benchmark
-  gf card [--out card.svg]  Export privacy-safe 1200x675 X scorecard
+  gf card [--out card.png]  Export privacy-safe 1200x675 X scorecard (PNG or SVG)
+  gf avatar [--out a.png]   Export verified 512x512 girlfriend avatar PNG
+  gf update [--check]       Update agent-girlfriend in place & migrate state
   gf artifact [--swarm]     Self-contained zero-network HTML companion widget
   gf log [flags]            Log a verified efficient win (--verified --efficient)
   gf lesson TEXT            Record a permanent lesson (+6 XP) & sync to Shared Home
@@ -119,7 +121,7 @@ case "$cmd" in
     fi
     exec "$PY" "$PARTNER_PY" swarm "${ARGS[@]+${ARGS[@]}}"
     ;;
-  init|status|metrics|dashboard|watch|prompt|memory|vow|experiment|showdown|arena|card|artifact|win|mistake|lesson|date|helper|spawn-helper|rename|mode|compact|context|intro|doctor)
+  init|status|metrics|dashboard|watch|prompt|memory|vow|experiment|showdown|arena|card|avatar|update|artifact|win|mistake|lesson|check|date|helper|spawn-helper|rename|mode|compact|context|intro|doctor)
     exec "$PY" "$PARTNER_PY" "$cmd" "$@"
     ;;
   --dir|--agent|--sub-agent)

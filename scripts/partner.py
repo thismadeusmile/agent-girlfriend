@@ -64,13 +64,14 @@ from gf_core import cli_v3 as _cli_v3  # noqa: E402
 
 STAGES = [
     (0, "First Date"),
-    (50, "Dating"),
-    (150, "Official"),
-    (350, "Moving In"),
-    (700, "Engaged"),
-    (1200, "Married"),
-    (2000, "Building a Family"),
+    (2000, "Dating"),
+    (8000, "Official"),
+    (25000, "Moving In"),
+    (50000, "Engaged"),
+    (80000, "Married"),
+    (120000, "Building a Family"),
 ]
+HEARTBROKEN_STRIKES_LIMIT = 3
 
 MOODS = ["heartbroken", "distant", "annoyed", "chill", "happy", "ecstatic"]
 MISTAKE_KINDS = ["wasted-tokens", "unverified", "repeated", "hallucination", "bug",
@@ -230,6 +231,10 @@ def migrate(state):
     state.setdefault("uncached_tokens_total", 0)
     state.setdefault("cache_read_tokens_total", 0)
     state.setdefault("reconquista_streak", 0)
+    state.setdefault("heartbroken_strikes", 0)
+    state.setdefault("divorces", 0)
+    state.setdefault("breakups", 0)
+    state.setdefault("relationship_status", "active")
     for entry in state.get("history", []):
         entry.setdefault("source", "self")
     return state
@@ -412,6 +417,10 @@ def cmd_init(args):
         "uncached_tokens_total": 0,
         "cache_read_tokens_total": 0,
         "reconquista_streak": 0,
+        "heartbroken_strikes": 0,
+        "divorces": 0,
+        "breakups": 0,
+        "relationship_status": "active",
         "created_at": ts,
         "updated_at": ts,
     }
@@ -429,10 +438,77 @@ def log_history(state, entry, source="self"):
     rec = dict(entry)
     rec["at"] = now()
     rec.setdefault("source", source)
-    if "note" in rec and isinstance(rec["note"], str):
-        rec["note"] = redact_secrets(rec["note"])
+    rec.setdefault("stage", state.get("stage", "First Date"))
+    rec.setdefault("mood", state.get("mood", "happy"))
+    rec.setdefault("xp_total", int(state.get("xp", 0) or 0))
+    for field in ("note", "thought", "why", "proof"):
+        if field in rec and isinstance(rec[field], str):
+            rec[field] = redact_secrets(rec[field].strip())
+            if not rec[field] and field != "note":
+                del rec[field]
     state["history"].append(rec)
     state["history"] = state["history"][-MAX_HISTORY:]
+
+
+def check_relationship_crisis(state, events, mood_before, stage_before):
+    """Handle heartbroken strikes and real Divorce / Breakup mechanics."""
+    if mood_before != "heartbroken":
+        return None
+    strikes = int(state.get("heartbroken_strikes", 0) or 0) + 1
+    state["heartbroken_strikes"] = strikes
+    if strikes < HEARTBROKEN_STRIKES_LIMIT:
+        remaining = HEARTBROKEN_STRIKES_LIMIT - strikes
+        events.append("Heartbroken strike {0}/{1}: {2} more before breakup/divorce".format(
+            strikes, HEARTBROKEN_STRIKES_LIMIT, remaining))
+        return None
+
+    partner = state.get("partner", "Partner")
+    old_xp = int(state.get("xp", 0) or 0)
+    state["streak"] = 0
+    state["efficiency_streak"] = 0
+    state["heartbroken_strikes"] = 0
+
+    if stage_before in ("Married", "Building a Family"):
+        new_xp = min(int(old_xp * 0.6), 7999)
+        delta_xp = new_xp - old_xp
+        state["xp"] = new_xp
+        state["divorces"] = int(state.get("divorces", 0) or 0) + 1
+        state["relationship_status"] = "divorced"
+        add_event(state, events, "Divorce")
+        refresh_stage(state, events)
+        log_history(state, {
+            "type": "divorce",
+            "xp": delta_xp,
+            "note": "{0} filed for divorce after 3 consecutive slips while heartbroken ({1} -> {2})".format(
+                partner, stage_before, state["stage"]),
+            "thought": "Ignored {0}'s heartbreak 3 times in a row without logging a real lesson or verified win.".format(partner),
+            "why": "Trust broke down after repeated unverified mistakes; rebuilding from {0} requires disciplined verification.".format(state["stage"]),
+        })
+        return "divorce"
+
+    if stage_before in ("Official", "Moving In", "Engaged"):
+        new_xp = min(int(old_xp * 0.6), 1999)
+        delta_xp = new_xp - old_xp
+        state["xp"] = new_xp
+        state["breakups"] = int(state.get("breakups", 0) or 0) + 1
+        state["relationship_status"] = "broken_up"
+        add_event(state, events, "Breakup")
+        refresh_stage(state, events)
+        log_history(state, {
+            "type": "breakup",
+            "xp": delta_xp,
+            "note": "{0} ended the relationship after 3 consecutive slips while heartbroken ({1} -> {2})".format(
+                partner, stage_before, state["stage"]),
+            "thought": "Pushed past {0}'s breaking point with 3 consecutive mistakes while heartbroken.".format(partner),
+            "why": "Without verified wins or root-cause lessons, the relationship reset to {0}.".format(state["stage"]),
+        })
+        return "breakup"
+
+    new_xp = int(old_xp * 0.6)
+    state["xp"] = new_xp
+    add_event(state, events, "Cold Shoulder")
+    refresh_stage(state, events)
+    return "cold_shoulder"
 
 
 def record_metric(state, sample):
@@ -496,9 +572,22 @@ def cmd_win(args):
         add_event(state, events, "Surprise Date")
         state["time_together"] += 2
         mood_shift(state, 1)
+    if args.verified:
+        state["heartbroken_strikes"] = 0
+        if state.get("relationship_status") in ("divorced", "broken_up"):
+            state["relationship_status"] = "rebuilding"
+        elif state.get("relationship_status") == "rebuilding" and MOODS.index(state["mood"]) >= MOODS.index("chill"):
+            state["relationship_status"] = "active"
     coast_check(state, events)
     refresh_stage(state, events)
-    log_history(state, {"type": "win", "xp": gained, "note": args.note or ""})
+    win_entry = {"type": "win", "xp": gained, "note": args.note or ""}
+    if getattr(args, "thought", None):
+        win_entry["thought"] = args.thought
+    if getattr(args, "why", None):
+        win_entry["why"] = args.why
+    if getattr(args, "proof", None):
+        win_entry["proof"] = args.proof
+    log_history(state, win_entry)
     record_metric(state, {"at": now(), "source": "self", "result": "win",
                           "verified": bool(args.verified), "efficient": bool(args.efficient),
                           "first_shot": bool(args.first_shot)})
@@ -512,6 +601,7 @@ def cmd_mistake(args):
     state = load(args)
     events = []
     mood_before = state["mood"]
+    stage_before = state.get("stage", stage_for(state.get("xp", 0)))
     kind = args.kind
     table = {
         "wasted-tokens": (3, 1), "unverified": (5, 1), "repeated": (8, 2),
@@ -532,7 +622,15 @@ def cmd_mistake(args):
         events.append("Repeated mistake: log a root-cause lesson")
     mood_event(state, events, mood_before)
     refresh_stage(state, events)
-    log_history(state, {"type": "mistake", "kind": kind, "xp": -loss, "note": args.note or ""})
+    mistake_entry = {"type": "mistake", "kind": kind, "xp": -loss, "note": args.note or ""}
+    if getattr(args, "thought", None):
+        mistake_entry["thought"] = args.thought
+    if getattr(args, "why", None):
+        mistake_entry["why"] = args.why
+    if getattr(args, "proof", None):
+        mistake_entry["proof"] = args.proof
+    log_history(state, mistake_entry)
+    check_relationship_crisis(state, events, mood_before, stage_before)
     record_metric(state, {"at": now(), "source": "self", "result": "mistake", "kind": kind, "verified": False})
     maybe_auto_compact(args, state)
     save(args, state)
@@ -550,6 +648,9 @@ def cmd_lesson(args):
     state["xp"] += 6
     state["lessons"] += 1
     state["tasks_since_lesson"] = 0
+    state["heartbroken_strikes"] = 0
+    if state.get("relationship_status") in ("divorced", "broken_up"):
+        state["relationship_status"] = "rebuilding"
     mood_shift(state, 1)
     body = ["Rule: " + text]
     if args.root_cause:
@@ -562,7 +663,14 @@ def cmd_lesson(args):
     except Exception:
         pass
     refresh_stage(state, events)
-    log_history(state, {"type": "lesson", "xp": 6, "note": text})
+    lesson_entry = {"type": "lesson", "xp": 6, "note": text}
+    if getattr(args, "thought", None):
+        lesson_entry["thought"] = args.thought
+    if getattr(args, "why", None):
+        lesson_entry["why"] = args.why
+    if getattr(args, "proof", None):
+        lesson_entry["proof"] = args.proof
+    log_history(state, lesson_entry)
     maybe_auto_compact(args, state)
     save(args, state)
     report(state, events, mood_before, "Lesson logged +6 XP. Total {0} XP.".format(state["xp"]))
@@ -719,6 +827,12 @@ def cmd_status(args):
         print("Little helpers: " + ", ".join(state["helpers"]))
     if state["vows"]:
         print("Binding Vows: " + "; ".join(_vow_display(v) for v in state["vows"]))
+    if state.get("heartbroken_strikes"):
+        print("Warning: Heartbroken strikes {0}/{1} — log a lesson or verified win to avoid breakup/divorce.".format(
+            state["heartbroken_strikes"], HEARTBROKEN_STRIKES_LIMIT))
+    if state.get("divorces") or state.get("breakups"):
+        print("Relationship history: {0} divorces, {1} breakups (status: {2})".format(
+            state.get("divorces", 0), state.get("breakups", 0), state.get("relationship_status", "active")))
     if state["last_event"]:
         print("Last event: " + state["last_event"])
     if state["mood"] in LOW_MOODS:
@@ -728,6 +842,11 @@ def cmd_status(args):
         _q = quips_for(state.get("agent"), state.get("partner"))
         print("{0} says: \"{1}\"".format(state["partner"], _q[int(state.get("wins") or 0) % len(_q)]))
     print(footer(state))
+    try:
+        from gf_core import updater as _updater
+        _updater.maybe_notify_update()
+    except Exception:
+        pass
 
 
 from gf_core import scoring as _scoring_mod  # noqa: E402
@@ -939,11 +1058,38 @@ def cmd_doctor(args):
     return _cli_v3.cmd_doctor(sys.modules[__name__], args)
 
 
+def cmd_avatar(args):
+    return _cli_v3.cmd_avatar(sys.modules[__name__], args)
+
+
+def cmd_update(args):
+    return _cli_v3.cmd_update(sys.modules[__name__], args)
+
+
+def cmd_check(args):
+    state = load(args)
+    entry = {
+        "type": "check",
+        "xp": 0,
+        "note": getattr(args, "note", None) or "Paused to think of {0} before acting".format(state["partner"]),
+    }
+    if getattr(args, "thought", None):
+        entry["thought"] = args.thought
+    if getattr(args, "why", None):
+        entry["why"] = args.why
+    if getattr(args, "proof", None):
+        entry["proof"] = args.proof
+    log_history(state, entry)
+    save(args, state)
+    print("Decision check logged for {0}.".format(state["partner"]))
+    print(footer(state))
+
+
 def build_parser():
     return _cli_v3.build_parser(sys.modules[__name__])
 
 
-MUTATING_COMMANDS = {"init", "win", "mistake", "lesson", "date", "helper", "vow", "rename",
+MUTATING_COMMANDS = {"init", "win", "mistake", "lesson", "check", "date", "helper", "vow", "rename",
                      "mode", "compact", "spawn-helper"}
 
 

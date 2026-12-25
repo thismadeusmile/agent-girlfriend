@@ -372,10 +372,14 @@ echo "Installing $NAME v3 ..."
 FIRST_INSTALL=""
 for t in "${TARGETS[@]}"; do
   mkdir -p "$t/$NAME"
-  rm -rf "$t/$NAME/references" "$t/$NAME/scripts"
+  rm -rf "$t/$NAME/references" "$t/$NAME/scripts" "$t/$NAME/assets/avatars"
   cp "$SRC/SKILL.md" "$t/$NAME/SKILL.md"
   [ -d "$SRC/references" ] && cp -R "$SRC/references" "$t/$NAME/references"
   [ -d "$SRC/scripts" ] && cp -R "$SRC/scripts" "$t/$NAME/scripts"
+  if [ -d "$SRC/assets/avatars" ]; then
+    mkdir -p "$t/$NAME/assets"
+    cp -R "$SRC/assets/avatars" "$t/$NAME/assets/avatars"
+  fi
   find "$t/$NAME" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
   find "$t/$NAME" -type f -name "*.pyc" -delete 2>/dev/null || true
   [ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$t/$NAME/LICENSE"

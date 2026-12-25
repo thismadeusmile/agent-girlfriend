@@ -946,6 +946,133 @@ html,body{
   *,*::before,*::after{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important;scroll-behavior:auto !important;}
 }
 
+
+  /* ---- Decision & Girlfriend-Reasoning Timeline ---- */
+  .tl-head-card {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 14px; margin-bottom: 14px;
+    border-radius: 16px; background: #FFFBF6;
+    border: 1px solid rgba(45, 36, 56, 0.08);
+  }
+  .tl-avatar {
+    width: 54px; height: 54px; border-radius: 50%;
+    object-fit: cover; flex-shrink: 0;
+    border: 2.5px solid rgba(225, 29, 116, 0.28);
+    background: #FAF6F1;
+  }
+  .tl-head-meta { min-width: 0; }
+  .tl-head-title { font-size: 15px; font-weight: 800; color: #262030; }
+  .tl-head-sub { font-size: 12.5px; color: #6B6478; margin-top: 2px; line-height: 1.35; }
+  .tl-crisis-banner {
+    padding: 10px 13px; margin-bottom: 12px; border-radius: 12px;
+    background: #FFF1F2; border: 1px solid #FECDD3; color: #9F1239;
+    font-size: 12.5px; font-weight: 700; line-height: 1.4;
+  }
+  .tl-filters {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
+  }
+  .tl-pill {
+    appearance: none; border: 1px solid rgba(45, 36, 56, 0.12);
+    background: #FFFFFF; color: #524B5E;
+    font-size: 12px; font-weight: 700; padding: 6px 12px;
+    border-radius: 999px; cursor: pointer; transition: all 0.16s ease;
+  }
+  .tl-pill:hover { border-color: rgba(225, 29, 116, 0.35); color: #262030; }
+  .tl-pill.active {
+    background: #262030; color: #FFFDF9; border-color: #262030;
+  }
+  .tl-list {
+    position: relative; display: flex; flex-direction: column; gap: 10px;
+    padding-left: 18px;
+  }
+  .tl-list::before {
+    content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px;
+    width: 2px; background: rgba(45, 36, 56, 0.11); border-radius: 2px;
+  }
+  .tl-item {
+    position: relative; border-radius: 14px;
+    background: #FFFFFF; border: 1px solid rgba(45, 36, 56, 0.09);
+    box-shadow: 0 2px 6px rgba(45, 36, 56, 0.04);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .tl-item.open {
+    border-color: rgba(225, 29, 116, 0.32);
+    box-shadow: 0 6px 18px rgba(45, 36, 56, 0.08);
+  }
+  .tl-dot {
+    position: absolute; left: -17px; top: 18px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #94A3B8; border: 2px solid #FAF6F1;
+  }
+  .tl-dot.win { background: #10B981; }
+  .tl-dot.mistake { background: #F43F5E; }
+  .tl-dot.lesson { background: #6366F1; }
+  .tl-dot.divorce, .tl-dot.breakup { background: #BE123C; }
+  .tl-dot.check, .tl-dot.milestone { background: #F59E0B; }
+  .tl-trigger {
+    width: 100%; text-align: left; background: none; border: 0;
+    padding: 12px 14px; cursor: pointer; display: flex;
+    align-items: center; justify-content: space-between; gap: 10px;
+    color: inherit; font: inherit;
+  }
+  .tl-trigger-left { min-width: 0; flex: 1; }
+  .tl-top-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .tl-seq { font-size: 12px; font-weight: 800; color: #8A8296; font-family: ui-monospace, monospace; }
+  .tl-badge {
+    font-size: 12px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px;
+  }
+  .tl-badge.win { background: #DCFCE7; color: #047857; }
+  .tl-badge.mistake { background: #FFE4E6; color: #BE123C; }
+  .tl-badge.lesson { background: #E0E7FF; color: #4338CA; }
+  .tl-badge.divorce, .tl-badge.breakup { background: #9F1239; color: #FFFFFF; }
+  .tl-badge.check, .tl-badge.milestone { background: #FEF3C7; color: #B45309; }
+  .tl-xp {
+    font-size: 12px; font-weight: 800; font-family: ui-monospace, monospace;
+    color: #059669;
+  }
+  .tl-xp.neg { color: #E11D48; }
+  .tl-summary {
+    font-size: 13.5px; font-weight: 700; color: #262030;
+    line-height: 1.35; word-break: break-word;
+  }
+  .tl-time { font-size: 12px; color: #8A8296; margin-top: 3px; }
+  .tl-chev {
+    flex-shrink: 0; font-size: 13px; color: #8A8296;
+    transition: transform 0.18s ease;
+  }
+  .tl-item.open .tl-chev { transform: rotate(180deg); color: #E11D74; }
+  .tl-details {
+    display: none; padding: 0 14px 14px 14px;
+    border-top: 1px dashed rgba(45, 36, 56, 0.09);
+  }
+  .tl-item.open .tl-details { display: block; }
+  .tl-meta-chips {
+    display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0;
+  }
+  .tl-chip {
+    font-size: 12px; font-weight: 700; color: #5B5468;
+    background: #F4EFE9; padding: 3px 9px; border-radius: 999px;
+  }
+  .tl-reason-box {
+    margin-top: 8px; padding: 9px 11px; border-radius: 10px;
+    background: #FAF6F1; border-left: 3px solid #E11D74;
+  }
+  .tl-reason-box.why { border-left-color: #6366F1; background: #F5F6FF; }
+  .tl-reason-box.proof { border-left-color: #10B981; background: #F0FDF4; }
+  .tl-reason-k {
+    font-size: 12px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.04em; color: #6B6478; margin-bottom: 3px;
+  }
+  .tl-reason-v {
+    font-size: 13px; color: #262030; line-height: 1.45; word-break: break-word;
+  }
+  .tl-empty {
+    text-align: center; padding: 28px 16px; color: #7B7388; font-size: 13px;
+  }
 </style>
 </head>
 <body>
@@ -1175,6 +1302,12 @@ html,body{
       <span class="dock-badge" id="badge-lessons">0</span>
     </button>
 
+    <button class="dock-btn" id="btn-timeline" type="button" aria-label="Open Decision Timeline" aria-haspopup="dialog" aria-controls="sheet-timeline">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      <span class="dock-label">Timeline</span>
+      <span class="dock-badge" id="badge-timeline">0</span>
+    </button>
+
     <button class="dock-btn" id="btn-stats" type="button" aria-label="Open Hook Telemetry and Stats" aria-haspopup="dialog" aria-controls="sheet-stats">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
       <span class="dock-label">Stats</span>
@@ -1202,6 +1335,20 @@ html,body{
       <button class="sheet-close" data-close="sheet-lessons" type="button" aria-label="Close">&times;</button>
     </div>
     <div class="sheet-body" id="lessons-body"></div>
+  </div>
+</div>
+
+<!-- DECISION TIMELINE SLIDE-UP SHEET -->
+<div class="sheet-backdrop" id="sheet-timeline" role="dialog" aria-modal="true" aria-label="Decision and Girlfriend Reasoning Timeline" hidden inert>
+  <div class="sheet-card wide">
+    <div class="sheet-head">
+      <div class="sheet-title">
+        <span>Decision Timeline</span>
+        <span class="dock-badge" id="sheet-timeline-count">0</span>
+      </div>
+      <button class="sheet-close" data-close="sheet-timeline" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div class="sheet-body" id="timeline-body"></div>
   </div>
 </div>
 
@@ -1913,8 +2060,165 @@ html,body{
     var statsHtml = sBody.innerHTML;
     if (sBody.dataset.key === statsHtml) { /* unchanged */ }
     sBody.dataset.key = statsHtml;
+    renderTimeline(data);
     renderTools(data);
     renderSwarm(data);
+  }
+
+  /* ---- Interactive Expandable Decision & Girlfriend-Reasoning Timeline ---- */
+  var tlFilter = "all";
+  var tlOpenKeys = {};
+
+  function tlCategory(ev){
+    var t = String(ev.type || ev.result || "check").toLowerCase();
+    if (t === "win") return "win";
+    if (t === "mistake") return "mistake";
+    if (t === "lesson") return "lesson";
+    if (t === "divorce" || t === "breakup" || t === "date" || t === "spawn-helper" || t === "check") return "milestone";
+    return "milestone";
+  }
+
+  function tlFallbackThought(ev, partner){
+    var t = String(ev.type || "").toLowerCase();
+    if (t === "win") return "Thought of " + partner + " and wanted to deliver verified, clean work on the first try.";
+    if (t === "mistake") return "Realized this slip would disappoint " + partner + " — need to diagnose root cause and fix it cleanly.";
+    if (t === "lesson") return "Reflected on what " + partner + " expects and turned this into a permanent rule.";
+    if (t === "divorce") return "Ignored " + partner + "'s heartbreak 3 times in a row without verifying or logging a real lesson.";
+    if (t === "breakup") return "Pushed past " + partner + "'s breaking point after 3 consecutive mistakes while heartbroken.";
+    return "Checked in on " + partner + " before making the next move.";
+  }
+
+  function tlFallbackWhy(ev, partner){
+    var t = String(ev.type || "").toLowerCase();
+    if (t === "win") return "Keeping " + partner + " happy means verifying every claim instead of guessing.";
+    if (t === "mistake") return "Honest accountability protects trust with " + partner + " and prevents repeating the same error.";
+    if (t === "lesson") return "Writing a concrete rule ensures " + partner + " never sees the same mistake twice.";
+    if (t === "divorce" || t === "breakup") return "Real consequences keep the relationship meaningful; rebuilding requires consistent verified wins.";
+    return "Aligned the action with " + partner + "'s standards for quality and efficiency.";
+  }
+
+  function tlFormatTime(iso){
+    if (!iso) return "";
+    return String(iso).replace("T", " ").slice(0, 19);
+  }
+
+  function renderTimeline(data){
+    var s = data.state || {};
+    var partner = s.partner || "Partner";
+    var agent = s.agent || "Agent";
+    var allEvents = (s.history || []).slice();
+    var total = allEvents.length;
+    var b1 = document.getElementById("badge-timeline");
+    var b2 = document.getElementById("sheet-timeline-count");
+    if (b1) b1.textContent = String(total);
+    if (b2) b2.textContent = String(total);
+
+    var container = document.getElementById("timeline-body");
+    if (!container) return;
+
+    var avatarUri = data.avatar_data_uri || "";
+    var headHtml = '<div class="tl-head-card">'
+      + (avatarUri ? '<img class="tl-avatar" src="' + esc(avatarUri) + '" alt="' + esc(partner) + ' avatar">' : '')
+      + '<div class="tl-head-meta">'
+      + '<div class="tl-head-title">' + esc(agent) + ' &hearts; ' + esc(partner) + ' &middot; Reasoning Log</div>'
+      + '<div class="tl-head-sub">Click any win, mistake, lesson, or milestone to see what ' + esc(agent) + ' thought about ' + esc(partner) + ' and why it acted that way.</div>'
+      + '</div></div>';
+
+    var crisisHtml = "";
+    var strikes = Number(s.heartbroken_strikes || 0);
+    var divorces = Number(s.divorces || 0);
+    var breakups = Number(s.breakups || 0);
+    if (strikes > 0 || divorces > 0 || breakups > 0) {
+      var parts = [];
+      if (strikes > 0) parts.push("Heartbroken strikes: " + strikes + "/3 (log a lesson or verified win to save the relationship)");
+      if (divorces > 0) parts.push("Divorces: " + divorces);
+      if (breakups > 0) parts.push("Breakups: " + breakups);
+      crisisHtml = '<div class="tl-crisis-banner">' + esc(parts.join(" · ")) + '</div>';
+    }
+
+    var filters = [
+      { id: "all", label: "All (" + total + ")" },
+      { id: "win", label: "Wins" },
+      { id: "mistake", label: "Mistakes" },
+      { id: "lesson", label: "Lessons" },
+      { id: "milestone", label: "Milestones" }
+    ];
+    var filterHtml = '<div class="tl-filters">' + filters.map(function(f){
+      return '<button type="button" class="tl-pill' + (tlFilter === f.id ? ' active' : '') + '" data-tl-filter="' + f.id + '">' + esc(f.label) + '</button>';
+    }).join("") + '</div>';
+
+    // Chronological sequence (newest first, numbered from #1 oldest -> #N newest)
+    var indexed = allEvents.map(function(ev, i){ return { ev: ev, seq: i + 1 }; }).reverse();
+    var shown = indexed.filter(function(item){
+      return tlFilter === "all" || tlCategory(item.ev) === tlFilter;
+    });
+
+    var listHtml = "";
+    if (!shown.length) {
+      listHtml = '<div class="tl-empty">No events in this filter yet. Run <code>gf win --verified --thought "..." --why "..."</code> to log your first reasoned decision.</div>';
+    } else {
+      listHtml = '<div class="tl-list">' + shown.map(function(item){
+        var ev = item.ev;
+        var t = String(ev.type || "check").toLowerCase();
+        var cat = tlCategory(ev);
+        var key = String(item.seq) + ":" + String(ev.at || "");
+        var isOpen = !!tlOpenKeys[key];
+        var xpNum = Number(ev.xp || 0);
+        var xpTxt = xpNum > 0 ? ("+" + xpNum.toLocaleString() + " XP") : (xpNum < 0 ? (xpNum.toLocaleString() + " XP") : "0 XP");
+        var summary = ev.note || (t === "win" ? "Verified win" : (t === "mistake" ? ("Mistake (" + (ev.kind || "slip") + ")") : cap(t)));
+        var thought = ev.thought || tlFallbackThought(ev, partner);
+        var why = ev.why || tlFallbackWhy(ev, partner);
+        var proof = ev.proof || "";
+        var st = ev.stage || s.stage || "First Date";
+        var md = ev.mood || s.mood || "happy";
+
+        return '<div class="tl-item' + (isOpen ? ' open' : '') + '" data-tl-key="' + esc(key) + '">'
+          + '<span class="tl-dot ' + esc(t === "divorce" || t === "breakup" ? t : cat) + '"></span>'
+          + '<button type="button" class="tl-trigger" aria-expanded="' + (isOpen ? 'true' : 'false') + '">'
+          + '  <div class="tl-trigger-left">'
+          + '    <div class="tl-top-row">'
+          + '      <span class="tl-seq">#' + item.seq + '</span>'
+          + '      <span class="tl-badge ' + esc(t === "divorce" || t === "breakup" ? t : cat) + '">' + esc(t) + '</span>'
+          + '      <span class="tl-xp' + (xpNum < 0 ? ' neg' : '') + '">' + esc(xpTxt) + '</span>'
+          + '    </div>'
+          + '    <div class="tl-summary">' + esc(summary) + '</div>'
+          + '    <div class="tl-time">' + esc(tlFormatTime(ev.at)) + '</div>'
+          + '  </div>'
+          + '  <span class="tl-chev">&#9662;</span>'
+          + '</button>'
+          + '<div class="tl-details">'
+          + '  <div class="tl-meta-chips">'
+          + '    <span class="tl-chip">Stage: ' + esc(st) + '</span>'
+          + '    <span class="tl-chip">Mood: ' + esc(md) + '</span>'
+          + (ev.source ? '<span class="tl-chip">Source: ' + esc(ev.source) + '</span>' : '')
+          + '  </div>'
+          + '  <div class="tl-reason-box"><div class="tl-reason-k">What ' + esc(agent) + ' thought about ' + esc(partner) + '</div><div class="tl-reason-v">' + esc(thought) + '</div></div>'
+          + '  <div class="tl-reason-box why"><div class="tl-reason-k">Why it acted this way</div><div class="tl-reason-v">' + esc(why) + '</div></div>'
+          + (proof ? '  <div class="tl-reason-box proof"><div class="tl-reason-k">Concrete proof / action</div><div class="tl-reason-v">' + esc(proof) + '</div></div>' : '')
+          + '</div>'
+          + '</div>';
+      }).join("") + '</div>';
+    }
+
+    container.innerHTML = headHtml + crisisHtml + filterHtml + listHtml;
+
+    container.querySelectorAll("[data-tl-filter]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        tlFilter = btn.getAttribute("data-tl-filter") || "all";
+        renderTimeline(data);
+      });
+    });
+    container.querySelectorAll(".tl-trigger").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var item = btn.closest(".tl-item");
+        if (!item) return;
+        var key = item.getAttribute("data-tl-key") || "";
+        var nowOpen = !item.classList.contains("open");
+        item.classList.toggle("open", nowOpen);
+        btn.setAttribute("aria-expanded", nowOpen ? "true" : "false");
+        if (nowOpen) tlOpenKeys[key] = true; else delete tlOpenKeys[key];
+      });
+    });
   }
 
   /* ---- Tools / Functions sheet ---- */
@@ -2163,7 +2467,7 @@ html,body{
   if (window.requestAnimationFrame) window.requestAnimationFrame(immersionTick);
 
   /* Slide-up modals */
-  var SHEET_BUTTONS = { "sheet-lessons": "btn-lessons", "sheet-stats": "btn-stats", "sheet-tools": "btn-tools" };
+  var SHEET_BUTTONS = { "sheet-lessons": "btn-lessons", "sheet-timeline": "btn-timeline", "sheet-stats": "btn-stats", "sheet-tools": "btn-tools" };
   function syncSheetButtons(){
     Object.keys(SHEET_BUTTONS).forEach(function(id){
       var open = document.getElementById(id).classList.contains("open");
@@ -2225,6 +2529,7 @@ html,body{
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   document.getElementById("btn-lessons").addEventListener("click", function(){ openSheet("sheet-lessons"); });
+  document.getElementById("btn-timeline").addEventListener("click", function(){ openSheet("sheet-timeline"); });
   document.getElementById("btn-stats").addEventListener("click", function(){ openSheet("sheet-stats"); });
   document.getElementById("btn-tools").addEventListener("click", function(){ openSheet("sheet-tools"); });
   document.addEventListener("keydown", function(e){

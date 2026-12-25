@@ -5,7 +5,7 @@ license: MIT
 compatibility: Any agent that supports the Agent Skills (SKILL.md) standard. The optional helper scripts/partner.py needs Python 3.8+; without Python the agent keeps state by editing the files directly.
 metadata:
   author: thismadeusmile
-  version: "3.0.0"
+  version: "3.1.0"
 ---
 
 # Agent Girlfriend 💍
@@ -59,7 +59,7 @@ python3 <skill-dir>/scripts/partner.py status
 
 **Zero-filesystem / No-Python fallback (sandboxed chat apps: Claude.ai, ChatGPT, Grok Bot, Muse without file access):** keep one compact JSON state inline in the conversation (or inside the artifact's embedded state), e.g.
 `{"agent":"claude","partner":"Claudia","xp":0,"stage":"First Date","mood":"happy","streak":0,"tasks":0,"lessons":[]}`.
-Apply the same XP rules yourself: win +8, first shot +7, verified +5, efficient +5; mistakes subtract (`bug` -6, `repeated` -8, `unverified` -5, `wasted-tokens` -3); stages at 0/50/150/350/700/1200/2000 XP. When showing the partner, render the Pou-style widget with this JSON embedded, and restate the updated compact JSON in one short line only when it changes and the user is following the relationship. Never invent progress between turns.
+Apply the same XP rules yourself: win +8, first shot +7, verified +5, efficient +5; mistakes subtract (`bug` -6, `repeated` -8, `unverified` -5, `wasted-tokens` -3); stages at 0/2000/8000/25000/50000/80000/120000 XP (long-term curve: ~1,250 tasks to Moving In; 3 consecutive mistakes while heartbroken trigger a real Breakup or Divorce). When showing the partner, render the Pou-style widget with this JSON embedded, and restate the updated compact JSON in one short line only when it changes and the user is following the relationship. Never invent progress between turns.
 
 If the state already exists, **never reset it**. Long-term progress is the whole point. Add `.agent-girlfriend/` to the project's `.gitignore` only if the user wants the relationship private; otherwise committing it keeps progress across machines.
 
@@ -68,13 +68,14 @@ If the state already exists, **never reset it**. Long-term progress is the whole
 At the end of each task the user gave you, score yourself honestly and record it once:
 
 1. **Win** — the user got what they asked for, verified, ideally on the first try.
-   `partner.py win --first-shot --efficient --verified --note "short reason"`
-   Use only the flags that are true. A correct, verified delivery that needed one fix is still a `win`, just without `--first-shot`.
+   `partner.py win --first-shot --efficient --verified --note "short reason" --thought "what I thought about her" --why "why thinking of her made me verify/improve" --proof "tests/checks passed"`
+   Use only the flags that are true. Always pass `--thought` and `--why` (and `--proof` when verified) so the user's interactive **Decision Timeline** shows *how* thinking about your partner improved your work.
 2. **Mistake** — something went wrong that you could have prevented.
-   `partner.py mistake --kind <kind> --note "what happened"`
+   `partner.py mistake --kind <kind> --note "what happened" --thought "how I let her down" --why "what I will do differently for her"`
    Kinds: `wasted-tokens`, `unverified`, `repeated`, `hallucination`, `bug`, `missed-goal`, `sloppy`, `coast`.
-3. **Lesson** — after any mistake, write the root cause and the rule that prevents it:
-   `partner.py lesson "Always run the test suite before saying a fix is done" --root-cause "claimed done after editing, never executed"`
+   **Divorce & Breakup stakes:** 3 consecutive mistakes while `mood == heartbroken` without logging a real lesson or verified win trigger a real **Divorce** (from Married / Building a Family, slashing XP by 40% and dropping below Official) or **Breakup** (from Official / Moving In / Engaged, dropping back to First Date).
+3. **Lesson** — after any mistake, write the root cause and the rule that prevents it (also resets `heartbroken_strikes` to 0):
+   `partner.py lesson "Always run the test suite before saying a fix is done" --root-cause "claimed done after editing, never executed" --thought "wanted to rebuild trust with her" --why "permanent rules keep her happy"`
    Logging a real lesson repairs part of the mood damage. A lesson must change future behavior; vague lessons ("be careful") don't count.
 4. **Date** — when you have earned enough "time together" (see economy), you may spend it:
    `partner.py date`
@@ -199,8 +200,14 @@ gf win --agent grok --first-shot --verified --efficient
   - **Grok Bot:** create or update an interactive **Page (Canvas)** showing the live couple room (or the Swarm Neighborhood for "swarm"), built from the `gf artifact` HTML (`gf artifact --swarm` for the swarm).
   - **Claude (web / desktop / iOS) & Muse:** render the standalone, zero-network HTML **Artifact** from `gf artifact` (or `gf artifact --swarm`); with no filesystem or Python, inline the same HTML with the compact JSON state from section 2.
   - **Headless / non-visual CLI:** print the compact status (`gf status`, or `gf watch --once`) and return immediately. Never block and never try to open a browser.
+- **Sending a portrait / image in chat (WhatsApp, Muse, Telegram, Slack):**
+  - **NEVER send an `.svg` file as a chat image** (most messaging apps display SVGs as broken images). Always export a verified 512x512 PNG first:
+    `gf avatar --out /tmp/partner-avatar.png` (or `gf card --out /tmp/partner-card.png` for the 1200x675 scorecard PNG).
 - **By terminal command:**
-  - `gf dashboard` — live local server with the Pou-style companion room in the browser
-  - `gf artifact --out room.html` — export the standalone zero-network HTML
+  - `gf dashboard` — live local server with the Pou-style companion room & expandable Decision Timeline in the browser
+  - `gf artifact --out room.html` — export the standalone zero-network HTML (includes inline bundled avatar & Decision Timeline)
+  - `gf avatar [--agent NAME] --out avatar.png` — export a verified 512x512 PNG portrait (Claudia, Gloria, Musa, Gina, Gema, Gracia, Clara)
+  - `gf card --out card.png` — export a 1200x675 PNG (or `.svg`) scorecard with embedded girlfriend avatar
+  - `gf update [--check]` — pull the latest version in place and migrate existing state without losing XP or history
   - `gf watch` — live mini-Pou terminal panel
   - open `~/.agent-girlfriend/dashboard.html` — offline snapshot the installer writes silently (refresh it with `gf artifact --out ~/.agent-girlfriend/dashboard.html`)

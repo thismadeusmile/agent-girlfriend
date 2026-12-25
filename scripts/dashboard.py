@@ -250,6 +250,14 @@ def compaction_summary(args, state):
     }
 
 
+def _safe_avatar_uri(partner_or_agent):
+    try:
+        from gf_core.avatars import avatar_data_uri
+        return avatar_data_uri(partner_or_agent, ext="png")
+    except Exception:
+        return ""
+
+
 def _strip_private_fields(payload):
     """Recursively remove local filesystem paths, raw commands, <private> blocks, and secrets."""
     return sanitize_export_recursive(payload)
@@ -367,6 +375,7 @@ def collect(project_dir=None, agent=None, initial_view="couple", live=False, exp
         "quips": partner.quips_for(state.get("agent"), state.get("partner")),
         "partner_quips": dict((k, list(v)) for k, v in partner.PARTNER_QUIPS.items()),
         "partner_low_quips": dict((k, list(v)) for k, v in partner.PARTNER_LOW_QUIPS.items()),
+        "avatar_data_uri": _safe_avatar_uri(state.get("partner") or state.get("agent")),
     }
     # Always recursively sanitize private paths & secrets for BOTH live API and exports (zero info-leak!)
     payload = _strip_private_fields(payload)

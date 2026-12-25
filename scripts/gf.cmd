@@ -64,7 +64,7 @@ if /I "%CMD%"=="swarm" (
   exit /b %errorlevel%
 )
 
-for %%C in (init status metrics dashboard watch prompt memory vow experiment showdown arena card artifact win mistake lesson date helper spawn-helper rename mode compact context intro doctor --dir --agent --sub-agent) do (
+for %%C in (init status metrics dashboard watch prompt memory vow experiment showdown arena card avatar update artifact win mistake lesson check date helper spawn-helper rename mode compact context intro doctor --dir --agent --sub-agent) do (
   if /I "%CMD%"=="%%C" (
     "%PY%" "%PARTNER%" %*
     exit /b %errorlevel%

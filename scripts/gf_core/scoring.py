@@ -25,6 +25,7 @@ def _apply_hook_turn_locked(partner_mod, args, turn):
         state = partner_mod.migrate(json.load(fh))
     events = []
     mood_before = state["mood"]
+    stage_before = state.get("stage", partner_mod.stage_for(state.get("xp", 0)))
     arm = str(turn.get("arm") or "none").lower()
 
     tool_calls = int(turn.get("tool_calls") or 0)
@@ -86,6 +87,10 @@ def _apply_hook_turn_locked(partner_mod, args, turn):
         state["xp"] += gained
         state["wins"] += 1
         state["streak"] += 1
+        if verified:
+            state["heartbroken_strikes"] = 0
+            if state.get("relationship_status") in ("divorced", "broken_up"):
+                state["relationship_status"] = "rebuilding"
         if efficient:
             state["efficiency_streak"] += 1
             state["time_together"] += 1
@@ -141,6 +146,8 @@ def _apply_hook_turn_locked(partner_mod, args, turn):
     if kind:
         entry["kind"] = kind
     partner_mod.log_history(state, entry, source="hook")
+    if result == "mistake" and arm != "control":
+        partner_mod.check_relationship_crisis(state, events, mood_before, stage_before)
     sample = {
         "at": partner_mod.now(), "source": "hook", "result": result, "verified": verified,
         "efficient": efficient, "tool_calls": tool_calls, "tool_errors": tool_errors,

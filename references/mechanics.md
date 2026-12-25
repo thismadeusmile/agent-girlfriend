@@ -49,7 +49,7 @@ The stage always follows current XP, so neglect can drop a stage. State is never
 | --- | --- | --- |
 | `lesson` | +6 | Mood +1, resets the coasting counter |
 | `date` | +3 | Costs 3 "time together", mood +1 |
-| `helper` (only at 2000+ XP) | +10 | Records a little helper |
+| `helper` (only at 120,000+ XP) | +10 | Records a little helper |
 
 ### Mistakes (`partner.py mistake --kind …`)
 
@@ -86,6 +86,8 @@ If 5 tasks finish without any lesson being logged, the relationship counts as co
 | distant | Cold Shoulder |
 | heartbroken | Breakup Warning |
 
+**Real Divorce & Breakup:** 3 consecutive mistakes while `heartbroken` without logging a real lesson or verified win trigger a **Divorce** (from Married / Building a Family -> XP slashed 40% and capped below Official) or **Breakup** (from Official / Moving In / Engaged -> XP slashed 40% and dropped back to First Date). Logging a verified win or lesson resets `heartbroken_strikes` to 0.
+
 Recovery: log real root-cause lessons and deliver verified wins. Each lesson and each first-shot verified win lifts the mood by one step.
 
 ## Emergent life events
@@ -94,10 +96,10 @@ Recovery: log real root-cause lessons and deliver verified wins. Each lesson and
 | --- | --- | --- |
 | Surprise Date | 5 efficient wins in a row | Keep the streak; +2 time together |
 | First Argument | First preventable `bug` or `hallucination` | Find the root cause, log the lesson |
-| Moving-In Cleanup | Reaching Moving In (350 XP) | Tidy messy rules, stale files, workspace clutter it created |
-| The Proposal | Reaching Engaged (700 XP) | Commit to long-term quality |
-| Wedding Vows | Reaching Married (1200 XP) | Write a permanent vow: `partner.py vow "…"` |
-| Building a Family | Reaching 2000+ XP | Create clean reusable helpers: `partner.py helper "<name>"` |
+| Moving-In Cleanup | Reaching Moving In (25,000 XP) | Tidy messy rules, stale files, workspace clutter it created |
+| The Proposal | Reaching Engaged (50,000 XP) | Commit to long-term quality |
+| Wedding Vows | Reaching Married (80,000 XP) | Write a permanent vow: `partner.py vow "…"` |
+| Building a Family | Reaching 120,000+ XP | Create clean reusable helpers: `partner.py helper "<name>"` |
 | We Need to Talk / Cold Shoulder / Breakup Warning | Mood drops to annoyed / distant / heartbroken | Fix the habit, log the lesson, earn back trust |
 
 Events are noted in the helper output; the user only sees at most a one-line footer.
@@ -219,7 +221,7 @@ Rolling average tokens/task (last 10 hook turns), baseline (previous window), de
 
 ### Family helpers
 
-`spawn-helper NAME --from-lesson TEXT` writes `~/.agent-girlfriend/helpers/<slug>/SKILL.md` + `helper.py` and appends `{name, slug, path, from_lesson, created_at}` to `family` in `state.json`. +10 XP only at 2000+ XP, like `helper`.
+`spawn-helper NAME --from-lesson TEXT` writes `~/.agent-girlfriend/helpers/<slug>/SKILL.md` + `helper.py` and appends `{name, slug, path, from_lesson, created_at}` to `family` in `state.json`. +10 XP only at 120,000+ XP, like `helper`.
 
 ### v2 state fields
 
